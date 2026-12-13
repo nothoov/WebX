@@ -1,0 +1,245 @@
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Windows.Forms;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.WinForms;
+
+namespace WebX
+{
+    sealed partial class Browser
+    {
+        sealed class Command
+        {
+            public string cmd {get;set;}
+            public Preferences prefs {get;set;}
+            public bool catalog {get;set;}
+            public string[] links {get;set;}
+            public string field {get;set;}
+            public string selection {get;set;}
+            public string value {get;set;}
+            public bool undo {get;set;}
+            public bool light {get;set;}
+            public bool showFull {get;set;}
+            public int x {get;set;}
+            public int y {get;set;}
+            public int id {get;set;}
+            public int index {get;set;}
+            public string url {get;set;}
+            public string provider {get;set;}
+            public int top {get;set;}
+            public int left {get;set;}
+            public int right {get;set;}
+        }
+
+        async void HandleCommand(Command c)
+        {
+            if (c == null || IsDisposed) return;
+            try
+            {
+                if (c.cmd == "layout")
+                {
+                    top = c.top; left = c.left; right = c.right; catalog=c.catalog;
+                    LayoutContent(); return;
+                }
+                if (c.cmd == "ready")
+                {
+                    ready = true;
+                    ConfigureMemory(c.index);
+                    if (active == null) Add(launch,false,true); else Render();
+                    return;
+                }
+                if (!ready) return;
+                var t = c.id == 0 ? active : tabs.FirstOrDefault(x => x.Id == c.id);
+                if (t == null) return;
+                var core = t.Core;
+                switch (c.cmd)
+                {
+                    case "prefs": SetPreferences(c.prefs); break;
+                    case "acceleration": SetAcceleration(c.index != 0); break;
+                    case "chooseDownloads": ChooseDownloads(); break;
+                    case "defaultApps": RegisterForWindows(); break;
+                    case "pin":
+                        Process.Start(new ProcessStartInfo("explorer.exe", "/select,\""+Application.ExecutablePath+"\"") { UseShellExecute=true });
+                        break;
+                    case "extensions":
+                        if(extensionsReady)Extensions(c.field,c.value);
+                        else Notify("Reopen all WebX windows to manage extensions");
+                        break;
+                    case "title": windowLabel=String.IsNullOrWhiteSpace(c.value)?"":c.value+" · "; Render(); break;
+                    case "stats":
+                        var info = await env.GetProcessExtendedInfosAsync();
+                        if(!IsDisposed) Send(new {kind="stats",items=tabs.Select(x=>new {id=x.Id,bytes=TabBytes(x,info)}).ToArray()});
+                        break;
+                    case "option": Option(t,c.field,c.index); break;
+                    case "restore":
+                        if (active.Url!="" || privateWindow || c.links == null || tabs.Count!=1) break;
+                        var urls = c.links.Where(Address.IsWeb).Take(24).ToArray();
+                        if (urls.Length>0) Go(active,urls[0]);
+                        foreach (var link in urls.Skip(1)) Add(link,false,false);
+                        break;
+                    case "window": Window(false); break;
+                    case "privateWindow": Window(true); break;
+                    case "gain": SetGain(t,c.index); break;
+                    case "mediaInfo": InspectPlayback(t,false); break;
+                    case "resync": InspectPlayback(t,true); break;
+                    case "directAudio": DirectAudio(t); break;
+                    case "print": case "find": case "save": case "copyUrl": PageTool(c.cmd); break;
+                    case "context": Context(c); break;
+                    case "copyClean": CopyText(CleanLink.Clean(c.value)); break;
+                    case "memory": ConfigureMemory(c.index); Render(); break;
+                    case "sleep": SleepIdle(true); break;
+                    case "navigate":
+                    case "newlink":
+                        var url = Address.Resolve(c.url,c.provider);
+                        if (url == null) { Notify("Enter a web address or search term"); return; }
+                        if (c.cmd == "newlink") Add(url, t.Private, true); else Go(t, url);
+                        break;
+                    case "new": Add(null,false,true); break;
+                    case "private": Add(null,true,true); break;
+                    case "reopen":
+                        if (closed.Count > 0) Add(closed.Pop(),false,true);
+                        else Notify("No recently closed tabs"); break;
+                    case "select": SelectTab(t); break;
+                    case "close": Remove(t); break;
+                    case "reorder":
+                        if (c.index >= 0 && c.index < tabs.Count) { tabs.Remove(t); tabs.Insert(c.index,t); Render(); }
+                        break;
+                    case "back": if(catalog)Shell("settingsBack");else NavigateHistory(true); break;
+                    case "forward": if(catalog)Shell("settingsForward");else NavigateHistory(false); break;
+                    case "home": if(catalog)Shell("dismiss");else ToHome(false); break;
+                    case "reload":
+                        if (core != null) { if (t.Busy) core.Stop(); else core.Reload(); }
+                        break;
+                    case "refresh": if (core != null) core.Reload(); break;
+                    case "stop": if (core != null) core.Stop(); break;
+                    case "mute": if (core != null) core.IsMuted = !core.IsMuted; break;
+                    case "focus": if (core != null) t.View.Focus(); break;
+                    case "zoom":
+                        if (core != null) t.View.ZoomFactor = c.index == 0 ? 1 :
+                            Math.Max(0.3, Math.Min(4, Math.Round(t.View.ZoomFactor + c.index/10.0, 1)));
+                        break;
+                    case "guard":
+                        if (core == null) break;
+                        guard.Toggle(Protection.Host(t.Url), t.Private);
+                        ApplyOptions(t);
+                        Render(); core.Reload(); break;
+                    case "update":
+                        if (guard.Updating) break;
+                        var updating = guard.Update(); Render();
+                        try { await updating; Notify("WebX Guard rules updated"); }
+                        catch { Notify("Update failed. Your previous rules are still active."); }
+                        Render(); break;
+                    case "clear":
+                        var target = tabs.FirstOrDefault(x => x.Ready && !x.Private);
+                        WebView2 temporary = null;
+                        try
+                        {
+                            var profile = target == null ? null : target.Core.Profile;
+                            if (profile == null)
+                            {
+                                temporary = new WebView2 { Visible=false };
+                                Controls.Add(temporary);
+                                var opts = env.CreateCoreWebView2ControllerOptions();
+                                opts.ProfileName = "Browser";
+                                await temporary.EnsureCoreWebView2Async(env,opts);
+                                profile = temporary.CoreWebView2.Profile;
+                            }
+                            var kinds = (CoreWebView2BrowsingDataKinds)0;
+                            if ((c.index & 1)!=0 || c.index==0) kinds |= CoreWebView2BrowsingDataKinds.BrowsingHistory;
+                            if ((c.index & 2)!=0) kinds |= CoreWebView2BrowsingDataKinds.AllSite;
+                            if ((c.index & 4)!=0) kinds |= CoreWebView2BrowsingDataKinds.DiskCache;
+                            await profile.ClearBrowsingDataAsync(kinds);
+                            if ((kinds & CoreWebView2BrowsingDataKinds.BrowsingHistory)!=0) {
+                                closed.Clear(); Send(new { kind="cleared" });
+                            }
+                            else Notify("Selected browser data cleared");
+                        }
+                        finally { if (temporary != null) temporary.Dispose(); }
+                        break;
+                    case "downloads":
+                        if (core != null)
+                        {
+                            if (core.IsDefaultDownloadDialogOpen) core.CloseDefaultDownloadDialog();
+                            else core.OpenDefaultDownloadDialog();
+                        }
+                        else Shell("downloads");
+                        break;
+                    case "folder":
+                        var folder = FolderName();
+                        if (Directory.Exists(folder)) Process.Start(new ProcessStartInfo(folder) { UseShellExecute = true });
+                        else Notify("Downloads folder is unavailable");
+                        break;
+                    case "min": WindowState = FormWindowState.Minimized; break;
+                    case "max": WindowState = WindowState == FormWindowState.Maximized ? FormWindowState.Normal : FormWindowState.Maximized; break;
+                    case "quit": Close(); break;
+                    case "full": Fullscreen(); break;
+                    case "tools": if (core != null) core.OpenDevToolsWindow(); break;
+                }
+            }
+            catch (Exception) { Notify("WebX couldn’t finish that action"); }
+        }
+
+        // Accelerator callbacks run while Chromium is waiting. Always defer browser work.
+        long TabBytes(Tab t, System.Collections.Generic.IEnumerable<CoreWebView2ProcessExtendedInfo> info)
+        {
+            if(t.Core==null)return 0;
+            try {
+                var proc = info.First(p=>p.AssociatedFrameInfos.Any(f=>f.FrameId==t.Core.FrameId));
+                using(var process=Process.GetProcessById((int)proc.ProcessInfo.ProcessId)) return process.PrivateMemorySize64;
+            }
+            catch { return 0; }
+        }
+
+        void KeysDown(object sender, KeyEventArgs e)
+        {
+            if (!ready || active == null) return;
+            string cmd = null, ui = null;
+            int select = -1;
+            var key = e.KeyCode;
+            if (e.Control && !e.Alt)
+            {
+                if (key == Keys.T) cmd = e.Shift ? "reopen" : "new";
+                if (key == Keys.N) cmd = e.Shift ? "privateWindow" : "window";
+                if (key == Keys.Delete && e.Shift) ui = "erase";
+                if (key == Keys.W || key == Keys.F4) cmd = "close";
+                if (key == Keys.L || key == Keys.K || key == Keys.E) ui = "address";
+                if (key == Keys.D) ui = "star";
+                if (key == Keys.B) ui = "bookmarks";
+                if (key == Keys.H) ui = "history";
+                if (key == Keys.J) cmd = "downloads";
+                if (key == Keys.R) cmd = "refresh";
+                if (key == Keys.Y && e.Shift) cmd = "resync";
+                if (key == Keys.A && e.Shift) ui = "tabsearch";
+                if (key == Keys.Space) ui = "tools";
+                if (key == Keys.Tab || key == Keys.PageDown || key == Keys.PageUp)
+                    select = (tabs.IndexOf(active) + (e.Shift || key == Keys.PageUp ? -1 : 1) + tabs.Count) % tabs.Count;
+                if (key >= Keys.D1 && key <= Keys.D9) select = key == Keys.D9 ? tabs.Count-1 : (int)key-(int)Keys.D1;
+            }
+            else if (e.Alt)
+            {
+                if (key == Keys.Left) cmd = "back";
+                if (key == Keys.Right) cmd = "forward";
+                if (key == Keys.Home) cmd = "home";
+                if (key == Keys.D) ui = "address";
+            }
+            else
+            {
+                if (key == Keys.F5) cmd = "refresh";
+                if (key == Keys.Escape && e.Shift && !full) ui = "tasks";
+                if (key == Keys.F6) ui = "address";
+                if (key == Keys.F11 || (full && key == Keys.Escape)) cmd = "full";
+                if (key == Keys.Escape && active.Busy && sender != chrome && !full) cmd = "stop";
+            }
+            if (cmd == null && ui == null && select < 0) return;
+            e.Handled = true;
+            Later(() => {
+                if (ui != null) { if (full) Fullscreen(); Shell(ui); }
+                else if (cmd != null) HandleCommand(new Command { cmd = cmd });
+                else if (select < tabs.Count) SelectTab(tabs[select]);
+            });
+        }
+    }
+}
+

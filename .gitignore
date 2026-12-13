@@ -1,0 +1,12 @@
+# Build output, downloaded SDK and standalone test binaries
+/dist/
+/.build/
+/*.exe
+
+# Browser data if copied into the checkout
+*.WebView2/
+/Profile/
+/Runtime/
+/normal.txt
+/exceptions.txt
+/site-options.json*

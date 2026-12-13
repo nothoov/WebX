@@ -1,0 +1,49 @@
+param([string]$OutDir = "$PSScriptRoot\dist", [string]$CacheDir = "$PSScriptRoot\.build", [switch]$Test)
+$ErrorActionPreference = 'Stop'
+$version = '1.0.4370.26'
+$sha = '1C0DACAC84B70109B3FD42F90C53A0BA942ABC3A87590D7A4E0CCD86E4A06CF4'
+$compiler = Join-Path $env:windir 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+$OutDir = [IO.Path]::GetFullPath($OutDir)
+$CacheDir = [IO.Path]::GetFullPath($CacheDir)
+New-Item -ItemType Directory -Force -Path $OutDir,$CacheDir | Out-Null
+$zip = Join-Path $CacheDir "webview-$version.zip"
+$sdk = Join-Path $CacheDir "sdk-$version"
+if (!(Test-Path -LiteralPath $zip)) {
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+    Invoke-WebRequest -UseBasicParsing "https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/$version/microsoft.web.webview2.$version.nupkg" -OutFile $zip
+}
+if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $sha) { throw 'WebView2 SDK hash mismatch.' }
+Expand-Archive -LiteralPath $zip -DestinationPath $sdk -Force
+Push-Location -LiteralPath $PSScriptRoot
+try {
+    $options = @('/nologo','/platform:x64','/optimize+','/codepage:65001','/target:winexe',"/out:$OutDir\WebX.exe",
+        '/win32icon:Art\WebX.ico','/win32manifest:WebX.manifest','/r:System.Web.Extensions.dll','/r:System.Net.Http.dll',
+        '/resource:Audio.js,booster','/resource:Playback.js,playback','/resource:Rules\normal.txt.gz,rules','/resource:Art\dusk.jpg,dusk.jpg','/resource:Art\WebX.ico,icon',
+        "/resource:$sdk\runtimes\win-x64\native\WebView2Loader.dll,loader")
+    foreach ($dll in 'Microsoft.Web.WebView2.Core','Microsoft.Web.WebView2.WinForms') {
+        $options += "/r:$sdk\lib\net462\$dll.dll"
+        $options += "/resource:$sdk\lib\net462\$dll.dll,$dll"
+    }
+    foreach ($file in Get-ChildItem -LiteralPath UI -File) { $options += "/resource:$($file.FullName),$($file.Name)" }
+    $notices = @('WebX 0.1', 'WebX Guard includes an unmodified HaGeZi Multi NORMAL list (GPL-3.0).',
+        'Source and updates at https://github.com/hagezi/dns-blocklists', 'The bundled list is in Rules/normal.txt.gz in the source package.', '',
+        (Get-Content -Raw -LiteralPath 'Brands.md'))
+    foreach ($file in Get-ChildItem -LiteralPath Notices -File) { $notices += @('', $file.Name,'', (Get-Content -Raw -LiteralPath $file.FullName)) }
+    New-Item -ItemType Directory -Force -Path "$OutDir\Licenses" | Out-Null
+    $notices | Set-Content -LiteralPath "$OutDir\Licenses\Components.txt" -Encoding UTF8
+    Copy-Item -LiteralPath 'Rules\normal.txt.gz' -Destination "$OutDir\Licenses\normal.txt.gz" -Force
+    $options += @(Get-ChildItem -File -Filter *.cs | ForEach-Object FullName)
+    & $compiler @options
+    if ($LASTEXITCODE) { throw 'WebX build failed.' }
+    if ($Test) {
+        foreach ($name in 'Address','Guard','CleanLink') {
+            $sources = @("$name.cs")
+            if ($name -eq 'CleanLink') { $sources += 'Address.cs' }
+            & $compiler /nologo /codepage:65001 "/out:$CacheDir\$name.Tests.exe" @sources "Tests\$($name)Tests.cs"
+            if ($LASTEXITCODE) { throw "$name test compilation failed." }
+            & "$CacheDir\$name.Tests.exe"
+            if ($LASTEXITCODE) { throw "$name tests failed." }
+        }
+    }
+    Write-Output "Built $OutDir\WebX.exe"
+} finally { Pop-Location }

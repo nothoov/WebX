@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WebX</title>
+<link rel="icon" href="mark.png">
+<link rel="stylesheet" href="theme.css">
+<link rel="stylesheet" href="settings.css">
+<link rel="stylesheet" href="profile.css">
+<script defer src="icons.js"></script>
+<script defer src="brands.js"></script>
+<script defer src="sites.js"></script>
+<script defer src="profile.js"></script>
+<script defer src="extended.js"></script>
+<script defer src="settings.js"></script>
+<script defer src="hub.js"></script>
+<script defer src="context.js"></script>
+<script defer src="shell.js"></script>
+</head>
+<body>
+<header>
+  <div id="titlebar">
+    <button id="brand" title="WebX menu" aria-label="WebX menu"><img src="mark.png" alt=""></button>
+    <div id="row"><div id="tabs" role="tablist"></div><button class="btn add" data-cmd="new" title="New tab (Ctrl+T)" data-icon="Plus"></button></div>
+    <div id="drag"></div>
+    <div id="windows">
+      <button data-cmd="min" title="Minimize" data-icon="Minus"></button>
+      <button id="maximize" data-cmd="max" title="Maximize" data-icon="Square"></button>
+      <button data-cmd="quit" title="Close WebX" data-icon="X"></button>
+    </div>
+  </div>
+  <div id="toolbar">
+    <button class="btn" id="back" data-cmd="back" title="Back (Alt+Left)" data-icon="ArrowLeft"></button>
+    <button class="btn" id="forward" data-cmd="forward" title="Forward (Alt+Right)" data-icon="ArrowRight"></button>
+    <button class="btn" id="reload" data-cmd="reload" title="Reload (Ctrl+R)" data-icon="RotateCw"></button>
+    <button class="btn" id="house" data-cmd="home" title="Home (Alt+Home)" data-icon="House"></button>
+    <div id="address">
+      <span id="protocol" data-icon="Search"></span>
+      <input type="text" id="url" autocomplete="off" spellcheck="false" aria-label="Address bar" placeholder="Search or enter web address" maxlength="32760">
+      <button class="btn" id="star" title="Bookmark this page (Ctrl+D)" data-icon="Star"></button>
+      <span class="divider"></span>
+      <button id="protect" data-pane="guard" title="WebX Guard"><span data-icon="ShieldCheck"></span><span id="count"></span></button>
+    </div>
+    <button class="btn" data-pane="bookmarks" title="Bookmarks (Ctrl+B)" data-icon="Bookmark"></button>
+    <button class="btn" data-cmd="downloads" title="Downloads (Ctrl+J)" data-icon="Download"></button>
+    <button class="btn" data-pane="audio" title="Tab volume and audio boost" data-icon="AudioLines"></button>
+    <span class="divider"></span>
+    <button class="btn" data-pane="hub" title="WebX menu" data-icon="LayoutGrid"></button>
+  </div>
+</header>
+<div id="workspace">
+  <aside id="rail"><div class="railheading">Tabs<button class="btn" data-cmd="private" title="New private tab" data-icon="EyeOff"></button></div><div id="vertical"></div></aside>
+  <main id="surface">
+    <section id="start">
+      <div id="private" hidden><span data-icon="EyeOff"></span> Private tab</div>
+      <div id="center">
+        <h1><img src="mark.png" alt="">WebX</h1>
+        <div id="searchbox">
+          <button id="engine" title="Search engine" aria-label="Choose search engine" aria-haspopup="menu"></button>
+          <input id="search" aria-label="Search the web" placeholder="Search the web or enter a URL" autocomplete="off" spellcheck="false" maxlength="32760">
+          <button id="submit" title="Search or go" data-icon="ArrowRight"></button>
+          <div id="engines" role="menu" hidden></div>
+        </div>
+        <div id="shortcuts"></div>
+      </div>
+      <div id="clock"><div id="time"></div><div id="date"></div></div>
+      <button id="custom" data-pane="custom" title="Customize new tab"><span data-icon="SlidersHorizontal"></span>Customize</button>
+    </section>
+  </main>
+  <aside id="panel" hidden>
+    <div id="heading"><span id="paneltitle"></span><button id="dismiss" class="btn" title="Close panel" data-icon="X"></button></div>
+    <div id="content"></div>
+  </aside>
+</div>
+<div id="toast" role="status" hidden></div>
+</body></html>

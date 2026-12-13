@@ -1,0 +1,13 @@
+#panel.catalog #wx-profile-form {max-width:530px}
+#panel.catalog #content #wx-profile-name {margin:0;height:40px}
+#panel.catalog #wx-avatar {display:grid;place-items:center;width:46px;height:46px;border-radius:50%;background:var(--wash);font:26px "Segoe UI Emoji"}
+#panel.catalog #wx-avatars {display:flex;gap:6px;flex-wrap:wrap;margin:12px 0 0 58px}
+#panel.catalog #wx-avatars button {width:39px;height:39px;border-radius:11px;font:21px "Segoe UI Emoji";border:1px solid transparent}
+#panel.catalog #wx-avatars button[aria-pressed=true] {border-color:var(--bright);background:var(--active)}
+#panel.catalog #wx-preview {flex:1 1 100%;background:var(--page);padding:16px;border-radius:12px;overflow-wrap:anywhere;user-select:text}
+#panel.catalog #wx-preview .wx-url {margin-top:14px}
+#panel.catalog #wx-preview .checkrow {align-items:center}
+@container (width < 800px) {
+    #panel.catalog #wx-avatars {margin-left:0;gap:4px}
+    #panel.catalog #wx-avatars button {width:35px;height:35px}
+}

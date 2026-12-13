@@ -1,0 +1,130 @@
+using System;
+using System.Drawing;
+using System.Runtime.InteropServices;
+using System.Windows.Forms;
+
+namespace WebX
+{
+    sealed partial class Browser
+    {
+        sealed class MenuColors : ProfessionalColorTable
+        {
+            readonly Color bg, hover, line;
+            public MenuColors(bool light)
+            {
+                bg = light ? Color.White : Color.FromArgb(29,31,40);
+                hover = light ? Color.FromArgb(231,236,251) : Color.FromArgb(55,61,80);
+                line = light ? Color.FromArgb(202,208,225) : Color.FromArgb(76,81,98);
+                UseSystemColors = false;
+            }
+            public override Color ToolStripDropDownBackground { get { return bg; } }
+            public override Color ImageMarginGradientBegin { get { return bg; } }
+            public override Color ImageMarginGradientMiddle { get { return bg; } }
+            public override Color ImageMarginGradientEnd { get { return bg; } }
+            public override Color MenuItemSelected { get { return hover; } }
+            public override Color MenuItemBorder { get { return hover; } }
+            public override Color MenuBorder { get { return line; } }
+            public override Color SeparatorDark { get { return line; } }
+            public override Color SeparatorLight { get { return bg; } }
+            public override Color CheckBackground { get { return hover; } }
+        }
+        static string ClipboardText()
+        {
+            try { return Clipboard.ContainsText() ? Clipboard.GetText() : ""; }
+            catch (ExternalException) { return ""; }
+        }
+        bool CopyText(string text)
+        {
+            if (String.IsNullOrEmpty(text)) return false;
+            try { Clipboard.SetText(text); return true; }
+            catch (ExternalException) { Notify("The clipboard is busy. Try again."); return false; }
+        }
+        void Context(Command c)
+        {
+            bool light = c.light;
+            var menu = new ContextMenuStrip {
+                Font = new Font("Segoe UI", 9.5f),
+                ForeColor = light ? Color.FromArgb(30,35,50) : Color.WhiteSmoke,
+                ShowImageMargin = false, ShowCheckMargin = c.field == "url" || c.field == "search",
+                Renderer = new ToolStripProfessionalRenderer(new MenuColors(light)) { RoundedEdges = false }
+            };
+            Action<string,string,bool,Action> add = (label,key,enabled,action) => {
+                var item = new ToolStripMenuItem(label) {
+                    Enabled=enabled, ShortcutKeyDisplayString=key, ForeColor=menu.ForeColor,
+                    Padding=new Padding(6,6,10,6)
+                };
+                item.Click += (s,e) => Later(action);
+                menu.Items.Add(item);
+            };
+            Action line = () => menu.Items.Add(new ToolStripSeparator());
+            Action<string,string> edit = (action,text) => {
+                chrome.Focus();
+                Send(new {kind="edit", action, text});
+            };
+            if (c.field == "tab")
+            {
+                var t = tabs.Find(x=>x.Id == c.id);
+                if (t==null) { menu.Dispose(); return; }
+                add("New tab","Ctrl+T",true,()=>Add(null,false,true));
+                add("New private tab","",true,()=>Add(null,true,true));
+                line();
+                add("Reload","Ctrl+R",t.Core != null,()=>{ if (t.Core != null) t.Core.Reload(); });
+                add("Duplicate tab","",true,()=>Add(t.Url,t.Private,true));
+                add("Copy clean link","",t.Url.Length>0,()=>CopyText(CleanLink.Clean(t.Url)));
+                line();
+                add("Close tab","Ctrl+W",true,()=>Remove(t));
+                add("Reopen closed tab","Ctrl+Shift+T",closed.Count>0,()=>HandleCommand(new Command{cmd="reopen"}));
+            }
+            else if (c.field == "start")
+            {
+                add("New tab","Ctrl+T",true,()=>Add(null,false,true));
+                add("Customize new tab","",true,()=>Shell("custom"));
+                add("WebX settings","",true,()=>Shell("settings"));
+            }
+            else
+            {
+                bool bar = c.field=="url" || c.field=="search";
+                string selection=c.selection??"", value=c.value??"";
+                bool selected=selection.Length>0;
+                string clean=CleanLink.Clean(selected ? selection : value);
+                var clip=ClipboardText();
+                bool paste = !String.IsNullOrEmpty(clip) && clip.Length<=32760;
+                if (bar)
+                {
+                    add("Emoji","Win+.",true,()=>edit("emoji",null));
+                    line();
+                }
+                add("Undo","Ctrl+Z",c.undo,()=>edit("undo",null));
+                line();
+                add("Cut","Ctrl+X",selected,()=>{if(CopyText(selection)) edit("delete",null);});
+                add("Copy","Ctrl+C",selected,()=>CopyText(selection));
+                if (bar) add("Copy clean link","Ctrl+Shift+C",clean!=null,()=>CopyText(clean));
+                add("Paste","Ctrl+V",paste,()=>edit("insert",clip));
+                if (bar)
+                {
+                    string address=paste && CleanLink.Clean(clip.Trim())!=null ? clip.Trim() : null;
+                    string title="Paste and go";
+                    if (address!=null)
+                    {
+                        string shown=address.Length>56?address.Substring(0,56)+"…":address;
+                        title+=" to "+shown.Replace("&","&&");
+                    }
+                    else if(paste) title="Paste and search";
+                    add(title,"",paste && !String.IsNullOrWhiteSpace(clip),()=>edit("go",clip.Trim()));
+                }
+                add("Delete","Del",selected,()=>edit("delete",null));
+                line();
+                add("Select all","Ctrl+A",value.Length>0 && value.Length!=selection.Length,()=>edit("select",null));
+                if (bar)
+                {
+                    line();
+                    add("Manage search engines and site search","",true,()=>edit("engines",null));
+                    add("Always show full URLs","",true,()=>edit("fullurl",null));
+                    ((ToolStripMenuItem)menu.Items[menu.Items.Count-1]).Checked=c.showFull;
+                }
+            }
+            menu.Closed += (sender,args) => Later(()=>menu.Dispose());
+            menu.Show(chrome,new Point(c.x,c.y));
+        }
+    }
+}

@@ -1,0 +1,186 @@
+using System;
+using System.Drawing;
+using System.IO;
+using System.Linq;
+using System.Windows.Forms;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.WinForms;
+
+namespace WebX
+{
+    sealed partial class Browser
+    {
+        async void Go(Tab t, string url)
+        {
+            if (!Address.IsWeb(url)) { Notify("Enter a web address or search term"); return; }
+            t.Prev = t.Next = null;
+            if (t.Core != null)
+            {
+                t.Core.Navigate(url);
+                if (t == active) t.View.Focus();
+                return;
+            }
+            t.Url = url; t.Title = Protection.Host(url); t.Busy = true;
+            if (t.View != null) { Render(); return; }
+            var view = new WebView2 { Visible = false, DefaultBackgroundColor = Color.FromArgb(24,26,33), AllowExternalDrop = false };
+            t.View = view;
+            Controls.Add(view);
+            if (t == active) SelectTab(t);
+            try
+            {
+                var options = env.CreateCoreWebView2ControllerOptions();
+                options.ProfileName = t.Private ? "Private" : "Browser";
+                options.IsInPrivateModeEnabled = t.Private;
+                await view.EnsureCoreWebView2Async(env, options);
+                if (view.IsDisposed || view != t.View || IsDisposed) return;
+                t.Ready = true;
+                Connect(t, view);
+                LowerTarget(t);
+                t.Core.Navigate(t.Url);
+                if (t == active) view.Focus();
+            }
+            catch (Exception)
+            {
+                if (view != t.View || IsDisposed) return;
+                Remove(t);
+                Notify("This tab could not start. Try opening it again.");
+            }
+        }
+
+        void Connect(Tab t, WebView2 view)
+        {
+            var core = view.CoreWebView2;
+            string previousPage = "";
+            DateTime changedAt = DateTime.MinValue;
+            ConnectAudio(t, view);
+            core.ContainsFullScreenElementChanged += (s,e) => Later(() => {
+                if (IsDisposed || t != active || view != t.View || t.Core == null) return;
+                if (core.ContainsFullScreenElement && !full)
+                {
+                    Fullscreen();
+                    playerFull = true;
+                }
+                else if (!core.ContainsFullScreenElement && full && playerFull) Fullscreen();
+            });
+            core.Settings.IsWebMessageEnabled = false;
+            core.Settings.AreHostObjectsAllowed = false;
+            core.Settings.IsNonClientRegionSupportEnabled = false;
+            core.Settings.IsSwipeNavigationEnabled = true;
+            ApplyPrefs(t,true);
+            view.KeyDown += KeysDown;
+            view.ZoomFactorChanged += (s,e) => dirty = true;
+            core.NavigationStarting += (s,e) => {
+                if (t.View != view || !Address.IsWeb(e.Uri))
+                {
+                    e.Cancel = true;
+                    if (t == active) Notify("Only HTTP and HTTPS addresses can open here");
+                    return;
+                }
+                if (!e.IsRedirected)
+                {
+                    previousPage = t.Url;
+                    changedAt = DateTime.UtcNow;
+                    t.Hits = 0; t.Domains.Clear(); t.Icon = "";
+                }
+                t.Navigation = e.NavigationId;
+                if (Protection.Host(t.Url)!=Protection.Host(e.Uri)) Forget(t);
+                t.Url = e.Uri; t.Busy = true; dirty = true;
+                ApplyOptions(t);
+            };
+            core.SourceChanged += (s,e) => {
+                if (t.View != view || !Address.IsWeb(core.Source)) return;
+                t.Url = core.Source; dirty = true;
+            };
+            core.HistoryChanged += (s,e) => dirty = true;
+            core.DocumentTitleChanged += (s,e) => {
+                if (t.View != view) return;
+                var title = core.DocumentTitle.Trim();
+                t.Title = title.Length == 0 ? Protection.Host(t.Url) : title.Substring(0,Math.Min(title.Length,240));
+                dirty = true;
+            };
+            core.NavigationCompleted += (s,e) => {
+                if (t.View != view || t.Navigation != e.NavigationId) return;
+                t.Busy = false; dirty = true;
+                if (Address.IsWeb(core.Source)) t.Url = core.Source;
+                if (e.IsSuccess && !t.Private && !preferences.noHistory && Address.IsWeb(t.Url))
+                    Send(new {kind="visit", url=t.Url, title=t.Title});
+            };
+            core.FaviconChanged += async (s,e) => {
+                try
+                {
+                    using (var img = await core.GetFaviconAsync(CoreWebView2FaviconImageFormat.Png))
+                    using (var data = new MemoryStream())
+                    {
+                        if (img == null || t.View != view) return;
+                        img.CopyTo(data);
+                        if (data.Length > 0 && data.Length <= 24000)
+                            t.Icon = "data:image/png;base64," + Convert.ToBase64String(data.ToArray());
+                        dirty = true;
+                    }
+                }
+                catch (Exception) { /* The tab or its icon may already have changed. */ }
+            };
+            core.IsDocumentPlayingAudioChanged += (s,e) => { if (t.View == view) t.Audio = core.IsDocumentPlayingAudio; dirty = true; };
+            core.IsMutedChanged += (s,e) => { if (t.View == view) t.Muted = core.IsMuted; dirty = true; };
+            core.NewWindowRequested += (s,e) => {
+                e.Handled = true;
+                string link = e.Uri;
+                if (e.IsUserInitiated && Address.IsWeb(link))
+                {
+                    bool foreground = (ModifierKeys & Keys.Control) == 0;
+                    Later(() => Add(link, t.Private, foreground));
+                }
+                else if (t == active) Notify("Pop-up blocked");
+            };
+            core.WindowCloseRequested += (s,e) => Later(() => { if (view == t.View) Remove(t); });
+            core.LaunchingExternalUriScheme += (s,e) => e.Cancel = true;
+            core.DownloadStarting += (s,e) => {
+                AskDownload(e);
+                var op = e.DownloadOperation;
+                t.Downloading++;
+                bool counted = true;
+                op.StateChanged += (a,b) => {
+                    if (t.View != view) return;
+                    bool running = op.State == CoreWebView2DownloadState.InProgress;
+                    if (counted != running) { t.Downloading += running ? 1 : -1; counted = running; }
+                };
+                if (t.Private) return;
+                var id = Guid.NewGuid().ToString("N");
+                Action report = () => Send(new { kind = "file", id, name = Path.GetFileName(op.ResultFilePath), status = op.State.ToString() });
+                op.StateChanged += (a,b) => report();
+                report();
+            };
+            core.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All, CoreWebView2WebResourceRequestSourceKinds.All);
+            core.WebResourceRequested += (s,e) => {
+                if (t.View != view || t.Url.Length == 0) return;
+                var request = e.Request.Uri;
+                if (!String.IsNullOrEmpty(preferences.language) && (request.StartsWith("https://")||request.StartsWith("http://")))
+                    e.Request.Headers.SetHeader("Accept-Language",preferences.language);
+                // A page can send its final beacons after the next navigation starts.
+                // Use its own exception and keep it out of the next page's counter.
+                bool previousBeacon = false;
+                if (e.ResourceContext == CoreWebView2WebResourceContext.Ping &&
+                    DateTime.UtcNow - changedAt < TimeSpan.FromSeconds(5))
+                {
+                    var headers = e.Request.Headers;
+                    var origin = headers.Contains("Origin") ? headers.GetHeader("Origin") :
+                        (headers.Contains("Referer") ? headers.GetHeader("Referer") : "");
+                    var from = Protection.Host(origin);
+                    previousBeacon = from.Length != 0 && from == Protection.Host(previousPage) && from != Protection.Host(t.Url);
+                }
+                if (!ShouldFilter(t,request,e.ResourceContext,previousBeacon ? previousPage : t.Url)) return;
+                e.Response = env.CreateWebResourceResponse(null,403,"Blocked by WebX Guard","Cache-Control: no-store\r\nContent-Length: 0");
+                if (previousBeacon) return;
+                t.Hits++;
+                if (t.Domains.Count < 60) t.Domains.Add(Protection.Host(request));
+                // Fullscreen hides the Guard badge. Its count will be included
+                // in the state sent on exit without redrawing hidden tabs.
+                if (t == active && !full) dirty = true;
+            };
+            core.ProcessFailed += (s,e) => {
+                if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessExited && t.View == view)
+                    Later(() => { if (t.Core != null) t.Core.Reload(); });
+            };
+        }
+    }
+}

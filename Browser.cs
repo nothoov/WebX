@@ -1,0 +1,365 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Threading.Tasks;
+using System.Web.Script.Serialization;
+using System.Windows.Forms;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.WinForms;
+
+namespace WebX
+{
+    sealed partial class Browser : Form
+    {
+        const string Home = "https://webx.invalid/";
+        readonly WebView2 chrome = new WebView2();
+        readonly JavaScriptSerializer json = new JavaScriptSerializer { MaxJsonLength = 8000000 };
+        readonly List<Tab> tabs = new List<Tab>();
+        Stack<string> closed = new Stack<string>();
+        readonly Timer updates = new Timer { Interval = 90 };
+        readonly string launch;
+        readonly bool privateWindow = Environment.GetCommandLineArgs().Skip(1).Contains("--private");
+        bool playerFull, finishing;
+        string windowLabel = "";
+        readonly Timer fullTimer = new Timer { Interval=3300 };
+        readonly Label hint = new Label { Visible=false, TextAlign=ContentAlignment.MiddleCenter,
+            AutoEllipsis=true, ForeColor=Color.White, BackColor=Color.FromArgb(28,32,46), Font=new Font("Segoe UI",11) };
+        CoreWebView2Environment env;
+        Protection guard;
+        bool ready, dirty, full, catalog;
+        int sequence, top = 92, left, right;
+        Tab active;
+        FormWindowState previous;
+        Rectangle previousBounds;
+        Rectangle normalBounds;
+        bool wasMaximized;
+        string downloadFolder;
+
+        sealed class Tab
+        {
+            public int Id;
+            public string Url = "", Title = "New tab", Icon = "", Prev, Next;
+            public bool Private, Busy, Ready, Audio, Muted;
+            public bool Sleeping, Waiting;
+            public int Downloading;
+            public DateTime HiddenAt = DateTime.UtcNow;
+            public int Gain = 100;
+            public int Hits;
+            public ulong Navigation;
+            public readonly HashSet<string> Domains = new HashSet<string>();
+            public WebView2 View;
+            public CoreWebView2 Core { get { return Ready && View != null ? View.CoreWebView2 : null; } }
+        }
+
+        public Browser(string initial)
+        {
+            launch = initial;
+            Text = "WebX";
+            Icon = new Icon(Program.Asset("icon"));
+            BackColor = Color.FromArgb(22, 24, 34);
+            AutoScaleMode = AutoScaleMode.None;
+            StartPosition = FormStartPosition.CenterScreen;
+            var work = Screen.FromPoint(Cursor.Position).WorkingArea;
+            var scale = Math.Min(1.45, work.Width / 1500.0);
+            Size = new Size(Math.Min((int)(1320 * scale), work.Width - 40), Math.Min((int)(860 * scale), work.Height - 48));
+            MinimumSize = new Size(Math.Min(780, work.Width), Math.Min(520, work.Height));
+            chrome.Dock = DockStyle.Fill;
+            chrome.DefaultBackgroundColor = BackColor;
+            chrome.AllowExternalDrop = false;
+            Controls.Add(chrome);
+            Controls.Add(hint);
+            fullTimer.Tick += (s,e) => { hint.Hide(); fullTimer.Stop(); };
+            chrome.KeyDown += KeysDown;
+            updates.Tick += (s,e) => { if (dirty) Render(); };
+            sleepTimer.Tick += (s,e) => SleepIdle(false);
+            Activated += (s,e) => { if (ready) ReadAcceleration(); };
+            Shown += Start;
+            Resize += (s,e) => { LayoutContent(); dirty = true; };
+            // WinForms normally adds the stock title bar when restoring client bounds.
+            // The custom title strip is already inside our saved rectangle.
+            SizeChanged += (s,e) => {
+                if (full || !IsHandleCreated) return;
+                if (WindowState == FormWindowState.Maximized) wasMaximized = true;
+                else if (WindowState == FormWindowState.Normal)
+                {
+                    if (wasMaximized && !normalBounds.IsEmpty)
+                    {
+                        wasMaximized = false;
+                        var restore = normalBounds;
+                        Later(() => { if (!full && WindowState == FormWindowState.Normal) Size = restore.Size; });
+                    }
+                    else normalBounds = Bounds;
+                }
+            };
+            FormClosing += async (s,e) => {
+                if (!finishing)
+                {
+                    var cleanup = ForgetAllAsync();
+                    if(!cleanup.IsCompleted){
+                        finishing = true; e.Cancel = true;
+                        await cleanup; Later(Close); return;
+                    }
+                }
+                ready = false; updates.Stop(); sleepTimer.Stop(); };
+            FormClosed += (s,e) => { updates.Dispose(); sleepTimer.Dispose(); fullTimer.Dispose(); };
+        }
+
+        // Keep the system frame for Windows resize handles, snapping and keyboard commands.
+        [StructLayout(LayoutKind.Sequential)]
+        struct Box { public int L,T,R,B; }
+        [DllImport("user32.dll")] static extern bool IsZoomed(IntPtr h);
+        [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr h);
+        [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h,int attr,ref int val,int size);
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg == 0x83 && m.WParam != IntPtr.Zero) // WM_NCCALCSIZE
+            {
+                var b = (Box)Marshal.PtrToStructure(m.LParam, typeof(Box));
+                if (IsZoomed(m.HWnd))
+                {
+                    var a = Screen.FromRectangle(Rectangle.FromLTRB(b.L,b.T,b.R,b.B)).WorkingArea;
+                    b.L = a.Left; b.R = a.Right; b.T = a.Top; b.B = a.Bottom;
+                }
+                else if (!full)
+                {
+                    int edge = Math.Max(3, (int)GetDpiForWindow(m.HWnd) * 3 / 96);
+                    b.L += edge; b.R -= edge; b.T += edge; b.B -= edge;
+                }
+                Marshal.StructureToPtr(b,m.LParam,false);
+                m.Result = IntPtr.Zero;
+                return;
+            }
+            base.WndProc(ref m);
+        }
+
+        async Task OpenEnvironment(string path)
+        {
+            ReadAcceleration();
+            bool retry = false;
+            // Windows sharing a WebView2 profile must use matching options until
+            // the last window exits. Prefer the saved mode with extensions enabled.
+            foreach (bool extensions in new[] { true, false })
+            foreach (bool accelerated in new[] { hardwareAcceleration, !hardwareAcceleration })
+            {
+                // A failed controller can leave the outgoing connection alive
+                // briefly. Immediate retries can reuse its incompatible options.
+                if (retry) await Task.Delay(300);
+                if (IsDisposed || Disposing) throw new OperationCanceledException();
+                retry = true;
+                var options = new CoreWebView2EnvironmentOptions { AreBrowserExtensionsEnabled = extensions };
+                if (!accelerated) options.AdditionalBrowserArguments = "--disable-gpu";
+                try
+                {
+                    env = await CoreWebView2Environment.CreateAsync(null, path, options);
+                    // A shared runtime can reject incompatible flags as late as
+                    // controller creation, even after CreateAsync succeeded.
+                    var controller = env.CreateCoreWebView2ControllerOptions();
+                    controller.ProfileName = "Interface";
+                    await chrome.EnsureCoreWebView2Async(env, controller);
+                    accelerationAtStartup = accelerated;
+                    extensionsReady = extensions;
+                    return;
+                }
+                catch (Exception error)
+                {
+                    env = null;
+                    bool incompatible = error.GetBaseException().HResult == Program.InvalidState;
+                    if (!incompatible && extensions) break;
+                    if (!incompatible || (!extensions && accelerated != hardwareAcceleration)) throw;
+                }
+            }
+        }
+
+        async void Start(object sender, EventArgs args)
+        {
+            try
+            {
+                normalBounds = Bounds;
+                int dark = 1;
+                DwmSetWindowAttribute(Handle, 20, ref dark, sizeof(int));
+                var loading = Task.Run(() => new Protection());
+                await OpenEnvironment(Path.Combine(Program.Data, "Profile"));
+                guard = await loading;
+                if (IsDisposed) return;
+                var host = chrome.CoreWebView2;
+                host.Settings.AreDefaultContextMenusEnabled = false;
+                host.Settings.IsZoomControlEnabled = false;
+                host.Settings.IsPinchZoomEnabled = false;
+                host.Settings.AreDevToolsEnabled = false;
+                host.Settings.AreBrowserAcceleratorKeysEnabled = false;
+                host.Settings.AreHostObjectsAllowed = false;
+                host.Settings.IsStatusBarEnabled = false;
+                host.Settings.IsNonClientRegionSupportEnabled = true;
+                host.Settings.IsGeneralAutofillEnabled = false;
+                host.Settings.IsPasswordAutosaveEnabled = false;
+                host.NavigationStarting += (s,e) => e.Cancel = e.Uri != Home;
+                host.NewWindowRequested += (s,e) => e.Handled = true;
+                host.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All, CoreWebView2WebResourceRequestSourceKinds.All);
+                host.WebResourceRequested += Serve;
+                host.WebMessageReceived += (s,e) => {
+                    if (e.Source != Home) return;
+                    var command = json.Deserialize<Command>(e.WebMessageAsJson);
+                    Later(() => HandleCommand(command));
+                };
+                host.Navigate(Home);
+                updates.Start();
+            }
+            catch (Exception e) { if (!IsDisposed) { Program.Failure(e); Close(); } }
+        }
+
+        void Serve(object sender, CoreWebView2WebResourceRequestedEventArgs e)
+        {
+            var uri = new Uri(e.Request.Uri);
+            string asset = uri.AbsolutePath.TrimStart('/');
+            if (asset == "") asset = "index.html";
+            string type = null;
+            switch (asset)
+            {
+                case "index.html": type = "text/html; charset=utf-8"; break;
+                case "theme.css": case "settings.css": case "profile.css": type = "text/css"; break;
+                case "settings.js": case "profile.js": case "extended.js": case "hub.js": case "shell.js": case "sites.js": case "context.js": case "brands.js": case "icons.js": type = "text/javascript; charset=utf-8"; break;
+                case "mark.png": type = "image/png"; break;
+                case "dusk.jpg": type = "image/jpeg"; break;
+            }
+            var data = uri.Host == "webx.invalid" && type != null ? Program.Asset(asset) : null;
+            e.Response = data == null ? env.CreateWebResourceResponse(null,404,"Not Found","") :
+                env.CreateWebResourceResponse(data,200,"OK","Content-Type: " + type +
+                    "\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nContent-Security-Policy: default-src 'self'; img-src 'self' data:; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'");
+        }
+
+        void Later(Action fn) { if (IsHandleCreated && !IsDisposed) BeginInvoke((Action)(() => { if (!IsDisposed) fn(); })); }
+        void Send(object value) { if (ready && !IsDisposed) chrome.CoreWebView2.PostWebMessageAsJson(json.Serialize(value)); }
+        void Notify(string text) { Send(new { kind = "toast", text }); }
+        void Shell(string action) { chrome.Focus(); Send(new { kind = "key", action }); }
+        void Render()
+        {
+            if (!ready || active == null) return;
+            dirty = false;
+            var a = active;
+            Text = profileLabel + windowLabel + a.Title + "  –  WebX";
+            Send(new {
+                kind = "state", active = a.Id, folder=FolderName(), extensionsReady, gain = a.Gain, privateWindow, options = Options(a), startup = !Environment.GetCommandLineArgs().Skip(1).Any(),
+                hardwareAcceleration, accelerationPending = hardwareAcceleration != accelerationAtStartup,
+                tabs = tabs.Select(t => new { id=t.Id, title=t.Title, url=t.Url, icon=t.Icon, busy=t.Busy, hidden=t.Private, audio=t.Audio, muted=t.Muted, sleeping=t.Sleeping }).ToArray(),
+                back = a.View != null || a.Prev != null, forward = a.Next != null || (a.Core != null && a.Core.CanGoForward),
+                host = Protection.Host(a.Url), enabled = guard.Enabled(Protection.Host(a.Url), a.Private),
+                hits = a.Hits, domains = a.Domains.Take(60).ToArray(), rules = guard.Count, updating = guard.Updating,
+                zoom = a.Core == null ? 100 : (int)Math.Round(a.View.ZoomFactor * 100),
+                memory = mode, maximized = WindowState == FormWindowState.Maximized, full
+            });
+        }
+
+        void LayoutContent()
+        {
+            if (active == null || active.View == null || WindowState == FormWindowState.Minimized) return;
+            active.View.Visible = !catalog || full;
+            int x = full ? 0 : left, y = full ? 0 : top;
+            active.View.Bounds = new Rectangle(x,y, Math.Max(1, ClientSize.Width-x-(full ? 0 : right)), Math.Max(1, ClientSize.Height-y));
+        }
+        void Window(bool hidden)
+        {
+            Process.Start(new ProcessStartInfo(Application.ExecutablePath,hidden ? "--private" : "--new") { UseShellExecute=false });
+        }
+        void Fullscreen()
+        {
+            if (full)
+            {
+                if (active != null && active.Core != null && active.Core.ContainsFullScreenElement)
+                    active.Core.ExecuteScriptAsync("if (document.fullscreenElement) document.exitFullscreen().catch(()=>{});");
+                fullTimer.Stop();
+                hint.Hide();
+                full = playerFull = false;
+                FormBorderStyle = FormBorderStyle.Sizable;
+                Bounds = previousBounds;
+                WindowState = previous;
+            }
+            else
+            {
+                var bounds = Screen.FromControl(this).Bounds;
+                previous = WindowState;
+                previousBounds = previous == FormWindowState.Normal ? Bounds : RestoreBounds;
+                WindowState = FormWindowState.Normal;
+                full = true;
+                FormBorderStyle = FormBorderStyle.None;
+                Bounds = bounds;
+                hint.Text = (active == null || active.Url == "" ? "WebX" : Protection.Host(active.Url)) + "    •    Press Esc to exit full screen";
+                hint.SetBounds(Math.Max(0,(ClientSize.Width - 520)/2),24,Math.Min(520,ClientSize.Width),44);
+                hint.Show(); hint.BringToFront(); fullTimer.Start();
+            }
+            LayoutContent();
+            Render();
+        }
+
+        Tab Add(string url, bool hidden, bool focus)
+        {
+            var t = new Tab { Id = ++sequence, Private = privateWindow || hidden };
+            tabs.Add(t);
+            if (focus) SelectTab(t);
+            if (!String.IsNullOrEmpty(url)) Go(t,url);
+            else if (focus) Shell("newAddress");
+            return t;
+        }
+        void SelectTab(Tab t)
+        {
+            if (t == null || !tabs.Contains(t)) return;
+            if (full && t != active) Fullscreen();
+            if (active != null && active.View != null && t != active) Background(active);
+            if (t!=active) catalog=false;
+            active = t;
+            LayoutContent();
+            if (t.View != null)
+            {
+                Wake(t);
+                t.View.BringToFront(); t.View.Visible = !catalog;
+                if (t.Ready) t.View.Focus();
+            }
+            else chrome.Focus();
+            Render();
+        }
+        void Remove(Tab t)
+        {
+            if (t == null || !tabs.Contains(t)) return;
+            if (full && t == active) Fullscreen();
+            int index = tabs.IndexOf(t);
+            tabs.Remove(t);
+            if (!t.Private && t.Url.Length > 0) closed.Push(t.Url);
+            if (closed.Count > 25) closed = new Stack<string>(closed.Take(25).Reverse());
+            DropView(t);
+            if (!tabs.Any(x => x.Private)) { guard.ResetPrivate(); ResetPrivateOptions(); }
+            if (tabs.Count == 0) { active = null; Add(null,false,true); }
+            else if (t == active) SelectTab(tabs[Math.Min(index,tabs.Count-1)]);
+            else Render();
+        }
+        void DropView(Tab t)
+        {
+            if (t.Core != null) Forget(t);
+            var view = t.View; t.View = null; t.Ready = t.Sleeping = t.Waiting = false; t.Downloading = 0;
+            if (view != null) { Controls.Remove(view); view.Dispose(); }
+        }
+        void ToHome(bool back)
+        {
+            if (active.View == null) { Shell("address"); return; }
+            if (full) Fullscreen();
+            var t = active;
+            t.Prev = back ? null : t.Url;
+            t.Next = back ? t.Url : null;
+            DropView(t);
+            t.Busy = t.Audio = t.Muted = false; t.Hits = 0; t.Domains.Clear();
+            t.Url = t.Icon = ""; t.Title = "New tab";
+            chrome.Focus(); Render();
+        }
+        void NavigateHistory(bool back)
+        {
+            var a = active;
+            if (a.View == null) { var u = back ? a.Prev : a.Next; if (u != null) Go(a,u); return; }
+            if (back && (a.Core == null || !a.Core.CanGoBack)) { ToHome(true); return; }
+            if (a.Core == null) return;
+            if (back) a.Core.GoBack(); else if (a.Core.CanGoForward) a.Core.GoForward();
+        }
+    }
+}
+

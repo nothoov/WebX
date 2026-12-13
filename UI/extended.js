@@ -1,0 +1,137 @@
+
+'use strict';
+const initialPrefs={wall:'dusk',memory:0,side:false,light:false,clock:true,quick:true,engine:'Google',startup:'new',fullurl:false,
+    strictDefault:false,saveHistory:true,language:'',autofill:false,passwords:false,ask:false,folder:'',pageZoom:100,
+    large:false,motion:false,blank:false,profileName:'',profileIcon:'🌎'};
+const settingPaths={home:'',look:'appearance',guard:'guard',privacy:'privacy',search:'search',extensions:'extensions',
+    autofill:'autofill',language:'languages',files:'downloads',access:'accessibility',system:'system',reset:'reset',about:'help'};
+const sections=new Map();
+let openingSection='';
+function settingsCategory(){
+    const s=sections.get(active.id);
+    return s?.stack[s.index]||'home';
+}
+function localAddress(key){return 'webx://settings'+(settingPaths[key]?'/'+settingPaths[key]:'')}
+function currentAddress(){
+    return pane==='settings'?localAddress(settingsCategory()):active.url||'';
+}
+function addressUI(){
+    if(pane==='settings'){
+        const s=sections.get(active.id);
+        $('back').disabled=false;
+        $('forward').disabled=!s||s.index>=s.stack.length-1;
+        $('reload').disabled=false;
+        $('protocol').innerHTML='<img src="mark.png" width="17" alt="WebX">';
+        $('star').disabled=true;
+        $('protocol').title='WebX settings';
+    }
+    if(!editing)$('url').value=displayAddress(currentAddress());
+}
+function settingsRoute(key){
+    const s=sections.get(active.id)||{stack:[],index:-1};
+    if(key!==s.stack[s.index]){
+        s.stack.length=s.index+1;
+        s.stack.push(key);
+        if(s.stack.length>100)s.stack.shift();
+        s.index=s.stack.length-1;
+    }
+    sections.set(active.id,s);addressUI();
+    if(key==='extensions')getExtensions();
+    lastTabs='';drawTabs();
+}
+function closeSettings(){
+    const dedicated=sections.get(active.id)?.dedicated;
+    show('');
+    if(dedicated)send('close',{id:active.id});
+}
+function seekSettings(direction){
+    const s=sections.get(active.id);
+    if(!s)return;
+    if(s.index+direction<0){closeSettings();return}
+    if(s.index+direction>=s.stack.length)return;
+    s.index+=direction;drawPane();addressUI();
+}
+function navigateSettings(text,newtab=false){
+    const match=/^webx:\/\/settings(?:\/([a-z]+))?\/?$/i.exec(text.trim());
+    if(!match)return false;
+    const slug=(match[1]||'').toLowerCase();
+    const key=Object.keys(settingPaths).find(k=>settingPaths[k]===slug);
+    if(!key){toast('Unknown WebX settings address');return true}
+    $('url').blur();editing=false;
+    if(newtab||active.url){openingSection=key;send('new');return true}
+    if(pane!=='settings')show('settings');
+    document.querySelector(`[data-category="${key}"]`)?.click();
+    return true;
+}
+function updatePreferences(){
+    document.body.classList.toggle('large',prefs.large);
+    document.body.classList.toggle('lessMotion',prefs.motion);
+    document.body.classList.toggle('blank',prefs.blank);
+    $('brand').title=prefs.profileName?`${prefs.profileIcon} ${prefs.profileName} · WebX menu`:'WebX menu';
+    const {autofill,passwords,ask,strictDefault,language,pageZoom,folder}=prefs;
+    send('prefs',{prefs:{autofill,passwords,ask,strictDefault,language,pageZoom:+pageZoom,folder,
+        noHistory:!prefs.saveHistory,profile:prefs.profileName?`${prefs.profileIcon} ${prefs.profileName}`:''}});
+}
+const settingRow=(name,desc,control)=>`<div class="wx-row"><div class="wx-label"><strong>${name}</strong><p>${desc}</p></div>${control}</div>`;
+const act=(id,label)=>`<button class="wx-action" id="option-${id}">${label}</button>`;
+const switchPref=(key,name)=>`<button class="switch" role="switch" data-pref="${key}" aria-label="${name}"></button>`;
+const choosePref=(key,values)=>`<select data-pref="${key}" aria-label="${key}">${values.map(([value,name])=>`<option value="${value}">${name}</option>`).join('')}</select>`;
+function setupMarkup(){
+    return settingRow('Default browser','Register WebX for web links and open Windows Default apps. You choose which browser Windows uses.',act('default','Open default apps'))+
+    settingRow('Pin WebX to the taskbar','Find WebX.exe, right-click it and choose Pin to taskbar. Windows may put this under Show more options.',act('pin','Show WebX.exe'))+
+    settingRow('New tab page','Hide the dashboard for a blank page. The toolbar and address bar stay visible.',switchPref('blank','Blank new tab'));
+}
+function extendedMarkup(key){
+    switch(key){
+        case 'extensions':return settingRow('Browser extensions','Install a compatible unpacked extension from a folder you trust. Extensions are available in regular tabs.',act('add','Load unpacked'))+
+            `<div class="wx-row wx-stack" id="addons"><p>Open Extensions to load your installed extensions.</p></div>`;
+        case 'autofill':return settingRow('Address autofill','Let the browser offer to save and fill form details in regular tabs.',switchPref('autofill','Address autofill'))+
+            settingRow('Offer to save passwords','Let the browser offer to save passwords for this WebX profile.',switchPref('passwords','Offer to save passwords'));
+        case 'language':return settingRow('Preferred website language','Requests this language when you load a page. Sites choose which languages they support. The WebX interface stays in English.',choosePref('language',[
+            ['','System default'],['en-US','English (US)'],['en-GB','English (UK)'],['es','Español'],['fr','Français'],['de','Deutsch'],['it','Italiano'],['pt-BR','Português'],['nl','Nederlands'],['pl','Polski'],['ru','Русский'],['tr','Türkçe'],['ar','العربية'],['hi','हिन्दी'],['zh-CN','简体中文'],['zh-TW','繁體中文'],['ja','日本語'],['ko','한국어']
+        ]));
+        case 'files':return settingRow('Download location',`<span class="folderpath" id="foldername">${esc(state.folder||'Downloads')}</span>`,act('folder','Change folder'))+
+            settingRow('Ask where to save each file','Choose a name and location before downloading.',switchPref('ask','Ask before downloading'))+
+            settingRow('Downloads','View your files in File Explorer.',act('open','Open folder'));
+        case 'access':return settingRow('Page zoom','Set the starting zoom for websites.',choosePref('pageZoom',[50,67,75,80,90,100,110,125,150,175,200].map(n=>[n,n+'%'])))+
+            settingRow('Larger controls','Enlarge buttons and text in the toolbar and panels.',switchPref('large','Larger controls'))+
+            settingRow('Reduce motion','Turn off animated transitions in the WebX interface.',switchPref('motion','Reduce motion'));
+        case 'reset':return settingRow('Restore WebX preferences','Reset appearance, new tabs, startup, default search engine, autofill, downloads, memory saver and hardware acceleration. Keeps your name, bookmarks, shortcuts, site rules, history, passwords, extensions and files.',act('reset','Reset preferences'))+
+            `<div id="resetcheck" class="wx-row" hidden><strong>Restore these preferences?</strong>${act('confirm','Restore')}${act('cancel','Cancel')}</div>`;
+    }
+}
+function getExtensions(){
+    if(!$('addons'))return;
+    if(active.hidden||!state.extensionsReady){
+        $('option-add').disabled=true;
+        $('addons').textContent=active.hidden?'Open a regular tab to manage extensions.':'Close all WebX windows and reopen WebX to enable extensions.';
+        return;
+    }
+    $('addons').textContent='Checking installed extensions…';
+    send('extensions',{field:'list'});
+}
+function renderExtensions(items){
+    if(!$('addons'))return;
+    $('addons').innerHTML=items.length?items.map(e=>`<div class="line"><b>${esc(e.name)}</b>
+        <button class="switch" role="switch" aria-label="${esc(e.name)}" aria-checked="${e.enabled}" data-ext="${e.enabled?'disable':'enable'}" data-eid="${esc(e.id)}"></button>
+        <button class="btn" title="Remove" data-ext="remove" data-eid="${esc(e.id)}">${icon('Trash2')}</button></div>`).join(''):'<p>No extensions installed.</p>';
+    $('addons').querySelectorAll('[data-ext]').forEach(el=>el.onclick=()=>send('extensions',{field:el.dataset.ext,value:el.dataset.eid}));
+}
+function bindExtendedSettings(){
+    $('option-default').onclick=()=>send('defaultApps');
+    $('option-pin').onclick=()=>send('pin');
+    $('option-add').onclick=()=>send('extensions',{field:'add'});
+    $('option-folder').onclick=()=>send('chooseDownloads');
+    $('option-open').onclick=()=>send('folder');
+    $('option-reset').onclick=()=>$('resetcheck').hidden=false;
+    $('option-cancel').onclick=()=>$('resetcheck').hidden=true;
+    $('option-confirm').onclick=()=>{
+        const {profileName,profileIcon}=prefs;
+        Object.assign(prefs,initialPrefs,{profileName,profileIcon,startUrl:''});
+        save('preferences',prefs);
+        localStorage.removeItem('session');
+        if(state.hardwareAcceleration === false)send('acceleration',{index:1});
+        chromePrefs();send('memory',{index:0});drawPane();toast('WebX preferences reset');
+    };
+}
+
