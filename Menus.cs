@@ -7,6 +7,16 @@ namespace WebX
 {
     sealed partial class Browser
     {
+        // Chromium child windows have their own message queues. A WinForms
+        // drop-down's normal click-away filter cannot see every pointer event.
+        ContextMenuStrip activeContext;
+        void DismissContext()
+        {
+            var menu = activeContext;
+            if (menu != null && !menu.IsDisposed)
+                menu.Close(ToolStripDropDownCloseReason.AppClicked);
+        }
+
         sealed class MenuColors : ProfessionalColorTable
         {
             readonly Color bg, hover, line;
@@ -41,11 +51,15 @@ namespace WebX
         }
         void Context(Command c)
         {
+            DismissContext();
+            HideSuggestions();
+            if (full || WindowState == FormWindowState.Minimized) return;
+            chrome.Focus();
             bool light = c.light;
             var menu = new ContextMenuStrip {
                 Font = new Font("Segoe UI", 9.5f),
                 ForeColor = light ? Color.FromArgb(30,35,50) : Color.WhiteSmoke,
-                ShowImageMargin = false, ShowCheckMargin = c.field == "url" || c.field == "search",
+                AutoClose = true, ShowImageMargin = false, ShowCheckMargin = c.field == "url" || c.field == "search",
                 Renderer = new ToolStripProfessionalRenderer(new MenuColors(light)) { RoundedEdges = false }
             };
             Action<string,string,bool,Action> add = (label,key,enabled,action) => {
@@ -65,8 +79,9 @@ namespace WebX
             {
                 var t = tabs.Find(x=>x.Id == c.id);
                 if (t==null) { menu.Dispose(); return; }
-                add("New tab","Ctrl+T",true,()=>Add(null,false,true));
-                add("New private tab","",true,()=>Add(null,true,true));
+                add(t.Private?"New private tab":"New tab","Ctrl+T",true,()=>Add(null,t.Private,true));
+                if (!t.Private) add("New private tab","",true,()=>Add(null,true,true));
+                add(t.Private?"New regular window":"New private window",t.Private?"Ctrl+N":"Ctrl+Shift+N",true,()=>Window(!t.Private));
                 line();
                 add("Reload","Ctrl+R",t.Core != null,()=>{ if (t.Core != null) t.Core.Reload(); });
                 add("Duplicate tab","",true,()=>Add(t.Url,t.Private,true));
@@ -77,7 +92,9 @@ namespace WebX
             }
             else if (c.field == "start")
             {
-                add("New tab","Ctrl+T",true,()=>Add(null,false,true));
+                bool hidden=active.Private;
+                add(hidden?"New private tab":"New tab","Ctrl+T",true,()=>Add(null,hidden,true));
+                add(hidden?"New regular window":"New private window",hidden?"Ctrl+N":"Ctrl+Shift+N",true,()=>Window(!hidden));
                 add("Customize new tab","",true,()=>Shell("custom"));
                 add("WebX settings","",true,()=>Shell("settings"));
             }
@@ -88,7 +105,7 @@ namespace WebX
                 bool selected=selection.Length>0;
                 string clean=CleanLink.Clean(selected ? selection : value);
                 var clip=ClipboardText();
-                bool paste = !String.IsNullOrEmpty(clip) && clip.Length<=32760;
+                bool paste = !String.IsNullOrEmpty(clip) && clip.Length<=(c.field=="dl-links"?65536:32760);
                 if (bar)
                 {
                     add("Emoji","Win+.",true,()=>edit("emoji",null));
@@ -123,8 +140,18 @@ namespace WebX
                     ((ToolStripMenuItem)menu.Items[menu.Items.Count-1]).Checked=c.showFull;
                 }
             }
-            menu.Closed += (sender,args) => Later(()=>menu.Dispose());
-            menu.Show(chrome,new Point(c.x,c.y));
+            activeContext = menu;
+            menu.Closed += (sender,args) => {
+                if (activeContext == menu) activeContext = null;
+                if (!Disposing && !IsDisposed) Send(new { kind="contextClosed", index=c.index });
+                Later(menu.Dispose);
+            };
+            try { menu.Show(chrome,new Point(c.x,c.y)); }
+            catch {
+                activeContext = null;
+                menu.Dispose();
+                throw;
+            }
         }
     }
 }

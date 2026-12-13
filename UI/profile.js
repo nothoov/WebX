@@ -57,7 +57,7 @@ function profilePreferences(input) {
     if (profileAvatars.some(([emoji]) => emoji === input.profileIcon)) out.profileIcon = input.profileIcon;
     if (typeof name === 'string' && name.trim() && name.length <= 32 && !/[<>\p{Cc}\p{Cf}]/u.test(name))
         out.profileName = name.trim();
-    for (const k of ['side','light','clock','quick','fullurl','strictDefault','saveHistory','ask','large','motion','blank'])
+    for (const k of ['side','light','clock','quick','fullurl','strictDefault','saveHistory','ask','large','compact','bookmarkBar','collapsed','motion','blank'])
         if (typeof input[k] === 'boolean') out[k] = input[k];
     if (['','en-US','en-GB','es','fr','de','it','pt-BR','nl','pl','ru','tr','ar','hi','zh-CN','zh-TW','ja','ko'].includes(input.language))
         out.language = input.language;

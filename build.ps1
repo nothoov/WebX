@@ -18,6 +18,7 @@ Push-Location -LiteralPath $PSScriptRoot
 try {
     $options = @('/nologo','/platform:x64','/optimize+','/codepage:65001','/target:winexe',"/out:$OutDir\WebX.exe",
         '/win32icon:Art\WebX.ico','/win32manifest:WebX.manifest','/r:System.Web.Extensions.dll','/r:System.Net.Http.dll',
+        '/r:System.Security.dll','/r:System.IO.Compression.dll','/r:System.IO.Compression.FileSystem.dll',
         '/resource:Audio.js,booster','/resource:Playback.js,playback','/resource:Rules\normal.txt.gz,rules','/resource:Art\dusk.jpg,dusk.jpg','/resource:Art\WebX.ico,icon',
         "/resource:$sdk\runtimes\win-x64\native\WebView2Loader.dll,loader")
     foreach ($dll in 'Microsoft.Web.WebView2.Core','Microsoft.Web.WebView2.WinForms') {
@@ -25,7 +26,7 @@ try {
         $options += "/resource:$sdk\lib\net462\$dll.dll,$dll"
     }
     foreach ($file in Get-ChildItem -LiteralPath UI -File) { $options += "/resource:$($file.FullName),$($file.Name)" }
-    $notices = @('WebX 0.1', 'WebX Guard includes an unmodified HaGeZi Multi NORMAL list (GPL-3.0).',
+    $notices = @('WebX 0.2', 'WebX Guard includes an unmodified HaGeZi Multi NORMAL list (GPL-3.0).',
         'Source and updates at https://github.com/hagezi/dns-blocklists', 'The bundled list is in Rules/normal.txt.gz in the source package.', '',
         (Get-Content -Raw -LiteralPath 'Brands.md'))
     foreach ($file in Get-ChildItem -LiteralPath Notices -File) { $notices += @('', $file.Name,'', (Get-Content -Raw -LiteralPath $file.FullName)) }
@@ -36,9 +37,12 @@ try {
     & $compiler @options
     if ($LASTEXITCODE) { throw 'WebX build failed.' }
     if ($Test) {
-        foreach ($name in 'Address','Guard','CleanLink') {
+        foreach ($name in 'Address','Guard','CleanLink','WindowsDefaults','ReleasePackage','DownloadSafety') {
             $sources = @("$name.cs")
             if ($name -eq 'CleanLink') { $sources += 'Address.cs' }
+            if ($name -eq 'ReleasePackage') {
+                $sources += '/r:System.Web.Extensions.dll','/r:System.IO.Compression.dll','/r:Microsoft.CSharp.dll'
+            }
             & $compiler /nologo /codepage:65001 "/out:$CacheDir\$name.Tests.exe" @sources "Tests\$($name)Tests.cs"
             if ($LASTEXITCODE) { throw "$name test compilation failed." }
             & "$CacheDir\$name.Tests.exe"

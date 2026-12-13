@@ -3,7 +3,6 @@ using System.IO;
 using System.Globalization;
 using System.Windows.Forms;
 using System.Diagnostics;
-using Microsoft.Win32;
 using Microsoft.Web.WebView2.Core;
 
 namespace WebX
@@ -107,9 +106,9 @@ namespace WebX
                 }
             }
         }
-        void AskDownload(CoreWebView2DownloadStartingEventArgs e)
+        void AskDownload(CoreWebView2DownloadStartingEventArgs e, Action accepted)
         {
-            if(!preferences.ask)return;
+            if(!preferences.ask){ accepted(); return; }
             var deferral=e.GetDeferral();
             Later(()=>{
                 try
@@ -118,7 +117,10 @@ namespace WebX
                         InitialDirectory=FolderName(), FileName=Path.GetFileName(e.ResultFilePath),
                         Title="Save download",OverwritePrompt=true,RestoreDirectory=true })
                     {
-                        if(d.ShowDialog(this)==DialogResult.OK)e.ResultFilePath=d.FileName;
+                        if(d.ShowDialog(this)==DialogResult.OK) {
+                            e.ResultFilePath=d.FileName;
+                            accepted();
+                        }
                         else e.Cancel=true;
                     }
                 }
@@ -126,30 +128,20 @@ namespace WebX
                 finally{deferral.Complete();}
             });
         }
-        // Only invoked by the Windows options button. Windows owns the final association choice.
+        void CheckDefaultBrowser()
+        {
+            Send(new {kind="defaultStatus", http=WindowsDefaults.HandlesWebLinks("http"), https=WindowsDefaults.HandlesWebLinks("https")});
+        }
+
+        // Only invoked by the explicit Settings action. Windows owns the final association choice.
         void RegisterForWindows()
         {
-            string exe=Application.ExecutablePath;
-            const string app=@"Software\Clients\StartMenuInternet\WebX";
-            const string prog=@"Software\Classes\WebX.HTML";
-            Action<string,string,string> store=(sub,name,val)=>{
-                using(var key=Registry.CurrentUser.CreateSubKey(sub)) key.SetValue(name,val);
-            };
-            string open="\""+exe+"\"";
-            store(prog,"","WebX web address");
-            store(prog,"URL Protocol","");
-            store(prog+@"\DefaultIcon","",open+",0");
-            store(prog+@"\shell\open\command","",open+" \"%1\"");
-            store(app,"","WebX");
-            store(app+@"\DefaultIcon","",open+",0");
-            store(app+@"\shell\open\command","",open);
-            store(app+@"\Capabilities","ApplicationName","WebX");
-            store(app+@"\Capabilities","ApplicationDescription","Browse websites with WebX");
-            store(app+@"\Capabilities","ApplicationIcon",open+",0");
-            store(app+@"\Capabilities\URLAssociations","http","WebX.HTML");
-            store(app+@"\Capabilities\URLAssociations","https","WebX.HTML");
-            store(@"Software\RegisteredApplications","WebX",app+@"\Capabilities");
-            Process.Start(new ProcessStartInfo("ms-settings:defaultapps?registeredAppUser=WebX"){UseShellExecute=true});
+            WindowsDefaults.Register();
+            try {
+                Process.Start(new ProcessStartInfo(WindowsDefaults.SettingsUri){UseShellExecute=true});
+            } catch (System.ComponentModel.Win32Exception) {
+                Process.Start(new ProcessStartInfo("ms-settings:defaultapps"){UseShellExecute=true});
+            }
         }
     }
 }

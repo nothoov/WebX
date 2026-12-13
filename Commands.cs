@@ -15,6 +15,7 @@ namespace WebX
             public string cmd {get;set;}
             public Preferences prefs {get;set;}
             public bool catalog {get;set;}
+            public bool manager {get;set;}
             public string[] links {get;set;}
             public string field {get;set;}
             public string selection {get;set;}
@@ -40,7 +41,8 @@ namespace WebX
             {
                 if (c.cmd == "layout")
                 {
-                    top = c.top; left = c.left; right = c.right; catalog=c.catalog;
+                    if (full || sizingPlayer) return;
+                    top = c.top; left = c.left; right = c.right; catalog=c.catalog; manager=c.manager;
                     LayoutContent(); return;
                 }
                 if (c.cmd == "ready")
@@ -51,15 +53,23 @@ namespace WebX
                     return;
                 }
                 if (!ready) return;
+                if (c.cmd == "dismissContext") { DismissContext(); return; }
                 var t = c.id == 0 ? active : tabs.FirstOrDefault(x => x.Id == c.id);
                 if (t == null) return;
                 var core = t.Core;
                 switch (c.cmd)
                 {
-                    case "prefs": SetPreferences(c.prefs); break;
+                    case "prefs": SetPreferences(c.prefs); ConfigureRecovery(); break;
+                    case "recovery": RecoveryCommand(c.field); break;
+                    case "permissions": await ManagePermissions(t,c); break;
+                    case "webxUpdate": WebXUpdate(c.field); break;
                     case "acceleration": SetAcceleration(c.index != 0); break;
                     case "chooseDownloads": ChooseDownloads(); break;
-                    case "defaultApps": RegisterForWindows(); break;
+                    case "defaultStatus": CheckDefaultBrowser(); break;
+                    case "defaultApps":
+                        try { RegisterForWindows(); }
+                        catch { Notify("Couldn’t set up WebX. Check Windows Settings → Apps → Default apps."); }
+                        break;
                     case "pin":
                         Process.Start(new ProcessStartInfo("explorer.exe", "/select,\""+Application.ExecutablePath+"\"") { UseShellExecute=true });
                         break;
@@ -77,7 +87,10 @@ namespace WebX
                         if (active.Url!="" || privateWindow || c.links == null || tabs.Count!=1) break;
                         var urls = c.links.Where(Address.IsWeb).Take(24).ToArray();
                         if (urls.Length>0) Go(active,urls[0]);
-                        foreach (var link in urls.Skip(1)) Add(link,false,false);
+                        // Keep background pages dormant until the first time they are selected.
+                        foreach (var link in urls.Skip(1))
+                            tabs.Add(new Tab {Id=++sequence, Url=link, Title=Protection.Host(link), Deferred=true});
+                        Render();
                         break;
                     case "window": Window(false); break;
                     case "privateWindow": Window(true); break;
@@ -87,16 +100,19 @@ namespace WebX
                     case "directAudio": DirectAudio(t); break;
                     case "print": case "find": case "save": case "copyUrl": PageTool(c.cmd); break;
                     case "context": Context(c); break;
+                    case "suggest": Suggestions(c); break;
+                    case "cancelSuggest": HideSuggestions(); break;
                     case "copyClean": CopyText(CleanLink.Clean(c.value)); break;
                     case "memory": ConfigureMemory(c.index); Render(); break;
                     case "sleep": SleepIdle(true); break;
                     case "navigate":
+                    case "backgroundLink":
                     case "newlink":
                         var url = Address.Resolve(c.url,c.provider);
                         if (url == null) { Notify("Enter a web address or search term"); return; }
-                        if (c.cmd == "newlink") Add(url, t.Private, true); else Go(t, url);
+                        if (c.cmd == "navigate") Go(t,url); else Add(url,t.Private,c.cmd=="newlink");
                         break;
-                    case "new": Add(null,false,true); break;
+                    case "new": Add(null,t.Private,true); break;
                     case "private": Add(null,true,true); break;
                     case "reopen":
                         if (closed.Count > 0) Add(closed.Pop(),false,true);
@@ -106,13 +122,16 @@ namespace WebX
                     case "reorder":
                         if (c.index >= 0 && c.index < tabs.Count) { tabs.Remove(t); tabs.Insert(c.index,t); Render(); }
                         break;
-                    case "back": if(catalog)Shell("settingsBack");else NavigateHistory(true); break;
+                    case "back": if(manager)Shell("dismiss");else if(catalog)Shell("settingsBack");else NavigateHistory(true); break;
                     case "forward": if(catalog)Shell("settingsForward");else NavigateHistory(false); break;
                     case "home": if(catalog)Shell("dismiss");else ToHome(false); break;
                     case "reload":
                         if (core != null) { if (t.Busy) core.Stop(); else core.Reload(); }
                         break;
                     case "refresh": if (core != null) core.Reload(); break;
+                    case "hardRefresh":
+                        if(core!=null)await core.CallDevToolsProtocolMethodAsync("Page.reload","{\"ignoreCache\":true}");
+                        break;
                     case "stop": if (core != null) core.Stop(); break;
                     case "mute": if (core != null) core.IsMuted = !core.IsMuted; break;
                     case "focus": if (core != null) t.View.Focus(); break;
@@ -152,20 +171,15 @@ namespace WebX
                             if ((c.index & 4)!=0) kinds |= CoreWebView2BrowsingDataKinds.DiskCache;
                             await profile.ClearBrowsingDataAsync(kinds);
                             if ((kinds & CoreWebView2BrowsingDataKinds.BrowsingHistory)!=0) {
-                                closed.Clear(); Send(new { kind="cleared" });
+                                closed.Clear(); ClearRecovery(); Send(new { kind="cleared" });
                             }
                             else Notify("Selected browser data cleared");
                         }
                         finally { if (temporary != null) temporary.Dispose(); }
                         break;
-                    case "downloads":
-                        if (core != null)
-                        {
-                            if (core.IsDefaultDownloadDialogOpen) core.CloseDefaultDownloadDialog();
-                            else core.OpenDefaultDownloadDialog();
-                        }
-                        else Shell("downloads");
-                        break;
+                    case "downloads": Shell("downloads"); break;
+                    case "download": DownloadCommand(c.field,c.value); break;
+                    case "fileLinks": await FindFileLinks(t,c.index); break;
                     case "folder":
                         var folder = FolderName();
                         if (Directory.Exists(folder)) Process.Start(new ProcessStartInfo(folder) { UseShellExecute = true });
@@ -175,6 +189,8 @@ namespace WebX
                     case "max": WindowState = WindowState == FormWindowState.Maximized ? FormWindowState.Normal : FormWindowState.Maximized; break;
                     case "quit": Close(); break;
                     case "full": Fullscreen(); break;
+                    case "enterFull": SetFullscreen(true,false); break;
+                    case "exitFull": SetFullscreen(false,false); break;
                     case "tools": if (core != null) core.OpenDevToolsWindow(); break;
                 }
             }
@@ -195,6 +211,12 @@ namespace WebX
         void KeysDown(object sender, KeyEventArgs e)
         {
             if (!ready || active == null) return;
+            if (activeContext != null && e.KeyCode == Keys.Escape)
+            {
+                e.Handled = true;
+                Later(DismissContext);
+                return;
+            }
             string cmd = null, ui = null;
             int select = -1;
             var key = e.KeyCode;
@@ -206,10 +228,15 @@ namespace WebX
                 if (key == Keys.W || key == Keys.F4) cmd = "close";
                 if (key == Keys.L || key == Keys.K || key == Keys.E) ui = "address";
                 if (key == Keys.D) ui = "star";
-                if (key == Keys.B) ui = "bookmarks";
+                if (key == Keys.B) ui = e.Shift?"bookmarkBar":"bookmarks";
                 if (key == Keys.H) ui = "history";
-                if (key == Keys.J) cmd = "downloads";
-                if (key == Keys.R) cmd = "refresh";
+                if (key == Keys.J) ui = "downloadManager";
+                if (key == Keys.R) cmd = e.Shift?"hardRefresh":"refresh";
+                if (key == Keys.F5) cmd = "hardRefresh";
+                if (key == Keys.Oemcomma) ui = "settings";
+                if (key == Keys.F && sender==chrome && !catalog && active.Core!=null) cmd = "find";
+                if (key == Keys.S && sender==chrome && active.Core!=null) cmd = "save";
+                if (key == Keys.P && sender==chrome && active.Core!=null) cmd = "print";
                 if (key == Keys.Y && e.Shift) cmd = "resync";
                 if (key == Keys.A && e.Shift) ui = "tabsearch";
                 if (key == Keys.Space) ui = "tools";
@@ -223,13 +250,14 @@ namespace WebX
                 if (key == Keys.Right) cmd = "forward";
                 if (key == Keys.Home) cmd = "home";
                 if (key == Keys.D) ui = "address";
+                if (key == Keys.F) ui = "hub";
             }
             else
             {
                 if (key == Keys.F5) cmd = "refresh";
                 if (key == Keys.Escape && e.Shift && !full) ui = "tasks";
                 if (key == Keys.F6) ui = "address";
-                if (key == Keys.F11 || (full && key == Keys.Escape)) cmd = "full";
+                if (key == Keys.F11 || (full && key == Keys.Escape)) cmd = full ? "exitFull" : "enterFull";
                 if (key == Keys.Escape && active.Busy && sender != chrome && !full) cmd = "stop";
             }
             if (cmd == null && ui == null && select < 0) return;

@@ -6,8 +6,15 @@
 <title>WebX</title>
 <link rel="icon" href="mark.png">
 <link rel="stylesheet" href="theme.css">
+<link rel="stylesheet" href="panels.css">
 <link rel="stylesheet" href="settings.css">
 <link rel="stylesheet" href="profile.css">
+<link rel="stylesheet" href="permissions.css">
+<link rel="stylesheet" href="downloads.css">
+<link rel="stylesheet" href="grabber.css">
+<link rel="stylesheet" href="recovery.css">
+<link rel="stylesheet" href="updates.css">
+<link rel="stylesheet" href="navigation.css">
 <script defer src="icons.js"></script>
 <script defer src="brands.js"></script>
 <script defer src="sites.js"></script>
@@ -16,7 +23,15 @@
 <script defer src="settings.js"></script>
 <script defer src="hub.js"></script>
 <script defer src="context.js"></script>
+<script defer src="permissions.js"></script>
+<script defer src="downloads.js"></script>
+<script defer src="grabber.js"></script>
+<script defer src="updates.js"></script>
 <script defer src="shell.js"></script>
+<script defer src="recovery.js"></script>
+<script defer src="addressbar.js"></script>
+<script defer src="search.js"></script>
+<script defer src="navigation.js"></script>
 </head>
 <body>
 <header>
@@ -24,6 +39,8 @@
     <button id="brand" title="WebX menu" aria-label="WebX menu"><img src="mark.png" alt=""></button>
     <div id="row"><div id="tabs" role="tablist"></div><button class="btn add" data-cmd="new" title="New tab (Ctrl+T)" data-icon="Plus"></button></div>
     <div id="drag"></div>
+    <div id="private" hidden title="Private browsing"><span data-icon="EyeOff"></span><span>Private</span></div>
+    <button id="tabfind" data-pane="tabsearch" title="Search tabs (Ctrl+Shift+A)" aria-label="Search tabs"><span data-icon="Search"></span><b id="tabtotal">1</b></button>
     <div id="windows">
       <button data-cmd="min" title="Minimize" data-icon="Minus"></button>
       <button id="maximize" data-cmd="max" title="Maximize" data-icon="Square"></button>
@@ -36,33 +53,42 @@
     <button class="btn" id="reload" data-cmd="reload" title="Reload (Ctrl+R)" data-icon="RotateCw"></button>
     <button class="btn" id="house" data-cmd="home" title="Home (Alt+Home)" data-icon="House"></button>
     <div id="address">
-      <span id="protocol" data-icon="Search"></span>
+      <button id="protocol" title="Search" data-icon="Search"></button>
       <input type="text" id="url" autocomplete="off" spellcheck="false" aria-label="Address bar" placeholder="Search or enter web address" maxlength="32760">
       <button class="btn" id="star" title="Bookmark this page (Ctrl+D)" data-icon="Star"></button>
       <span class="divider"></span>
       <button id="protect" data-pane="guard" title="WebX Guard"><span data-icon="ShieldCheck"></span><span id="count"></span></button>
     </div>
     <button class="btn" data-pane="bookmarks" title="Bookmarks (Ctrl+B)" data-icon="Bookmark"></button>
-    <button class="btn" data-cmd="downloads" title="Downloads (Ctrl+J)" data-icon="Download"></button>
+    <button class="btn" data-pane="downloads" title="Downloads (Ctrl+J)" data-icon="Download"></button>
     <button class="btn" data-pane="audio" title="Tab volume and audio boost" data-icon="AudioLines"></button>
     <span class="divider"></span>
     <button class="btn" data-pane="hub" title="WebX menu" data-icon="LayoutGrid"></button>
   </div>
+  <nav id="saved-bar" aria-label="Bookmarks bar" hidden>
+    <div id="saved-items"></div>
+    <button id="saved-open" data-pane="bookmarks" title="All bookmarks (Ctrl+B)" aria-label="All bookmarks"><span data-icon="Bookmark"></span>All bookmarks</button>
+  </nav>
 </header>
 <div id="workspace">
-  <aside id="rail"><div class="railheading">Tabs<button class="btn" data-cmd="private" title="New private tab" data-icon="EyeOff"></button></div><div id="vertical"></div></aside>
+  <aside id="rail"><div class="railheading"><span>Tabs</span><button class="btn" data-cmd="private" title="New private tab" data-icon="EyeOff"></button><button class="btn" id="collapse" title="Collapse tab sidebar" data-icon="PanelLeftClose"></button></div><div id="vertical"></div></aside>
   <main id="surface">
     <section id="start">
-      <div id="private" hidden><span data-icon="EyeOff"></span> Private tab</div>
+      <button id="open-private" data-cmd="privateWindow" title="New private window (Ctrl+Shift+N)"><span data-icon="EyeOff"></span>Private window</button>
       <div id="center">
         <h1><img src="mark.png" alt="">WebX</h1>
         <div id="searchbox">
           <button id="engine" title="Search engine" aria-label="Choose search engine" aria-haspopup="menu"></button>
-          <input id="search" aria-label="Search the web" placeholder="Search the web or enter a URL" autocomplete="off" spellcheck="false" maxlength="32760">
+          <input id="search" role="combobox" aria-expanded="false" aria-controls="matches" aria-autocomplete="list" aria-label="Search the web" placeholder="Search the web or enter a URL" autocomplete="off" spellcheck="false" maxlength="32760">
           <button id="submit" title="Search or go" data-icon="ArrowRight"></button>
           <div id="engines" role="menu" hidden></div>
+          <div id="matches" role="listbox" aria-label="Matches on this device" hidden></div>
         </div>
         <div id="shortcuts"></div>
+        <div id="private-info">
+          <strong>Private browsing</strong>
+          <p>WebX skips history and tab restore. Bookmarks and downloaded files stay on this device. Sites and your network can still see your activity.</p>
+        </div>
       </div>
       <div id="clock"><div id="time"></div><div id="date"></div></div>
       <button id="custom" data-pane="custom" title="Customize new tab"><span data-icon="SlidersHorizontal"></span>Customize</button>

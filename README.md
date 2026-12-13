@@ -5,12 +5,11 @@
 <h1 align="center">WebX</h1>
 
 <p align="center">
-  A Windows browser with per-site privacy controls, optional tab sleeping and a live audio booster.
+  A Windows browser with a batch download manager, private windows, per-site permissions and a live audio booster.
 </p>
 
 <p align="center">
-  <a href="https://github.com/nothoov/WebX/releases/download/v0.1/WebX-v0.1-Windows-x64.zip"><strong>Download v0.1 for Windows x64</strong></a> ·
-  <a href="https://github.com/nothoov/WebX/releases/tag/v0.1">Release notes</a> ·
+  <a href="https://github.com/nothoov/WebX/releases"><strong>Published releases for Windows x64</strong></a> ·
   <a href="https://discord.gg/89YeTh3zgB">Discord support</a> ·
   <a href="https://github.com/nothoov/WebX/issues">Report an issue</a>
 </p>
@@ -19,23 +18,54 @@
 
 ## Get started
 
-1. Download the **Windows x64** ZIP above. The [source archive](https://github.com/nothoov/WebX/archive/refs/tags/v0.1.zip) is for developers.
+This source tree builds **WebX 0.2**. Check the version of your Windows ZIP before installing. Earlier releases have a different layout and fewer features.
+
+1. Use the **Windows x64** ZIP to run WebX, or build from this source folder using the steps below.
 2. Extract the entire ZIP and keep the `Licenses` folder with `WebX.exe`.
 3. Open **WebX.exe**. Use the four squares in the toolbar to open the menu. Enter `webx://settings` in the address bar to customize WebX.
 
-WebX v0.1 is an unsigned early release. It runs on 64-bit Windows with .NET Framework 4.8 and the [Microsoft Edge WebView2 Evergreen Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/). WebX leaves your default browser unchanged. To upgrade, close WebX and extract a new release into a separate folder. Your profile stays in `%LOCALAPPDATA%\WebX`.
+WebX is an unsigned early release. It runs on 64-bit Windows with .NET Framework 4.8 and the [Microsoft Edge WebView2 Evergreen Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/). To upgrade, close WebX and replace the program files. Your profile stays in `%LOCALAPPDATA%\WebX`.
+
+### Default browser
+
+WebX leaves your Windows defaults alone on launch. To opt in, open **Settings → Default browser** or enter `webx://settings/defaultbrowser`. Select **Make WebX default** and confirm your choice for HTTP and HTTPS in Windows. Keep the executable in its chosen folder. If you move it, repeat these steps from its new location. Links from other apps can reuse a running regular window. A private window never takes those links.
+
+### Private browsing
+
+Select **Private window** on the new tab page or press **Ctrl+Shift+N**. Look for the purple tab strip and Private badge. New tabs in that window stay private. WebX skips history, address suggestions, closed tabs and session restore for private pages. Private tabs share a temporary session. Close all of them to end it. Saved bookmarks, files and changes to preferences remain. Websites and your network can still see your activity.
+
+## Download several files
+
+Open the full **Download manager** with **Ctrl+J**. The toolbar download button opens a small panel alongside the page. Use the expand button to see the queue, transfer speed and file search together.
+
+1. Under **Add links**, paste one direct HTTP or HTTPS file URL per line. You can also import a text file or use **Find on page** to select download links from the current page.
+2. Review the links and select **Queue**. WebX accepts up to 50 links at a time and 100 unfinished items per regular or private queue. It skips duplicate links.
+3. Choose **Simultaneous links** from 1 to 5. The default is 2. Press **Start all**, or start individual files. The limit applies to batch links.
+4. Pause, resume or cancel files individually or together. If a server cannot confirm a partial file is still current and support byte ranges, resuming starts that file over. **Clear finished** removes entries from the list and keeps your files.
+
+Queues are local to the current window. Closing that window or the last private tab ends the corresponding queue. Direct downloads use separate requests without browser cookies. Use the website’s own download button for sign-in links. The link finder reads ordinary file links on the current page. It does not capture players or streaming media.
+
+WebX saves batch downloads under unique names. Certain executable and shortcut file types get a `.download` suffix. Choose a folder that supports Windows Internet zone information, such as a local NTFS folder.
+
+![WebX download manager with four sample files waiting to start](Art/DownloadManager.png)
+
+## Recovery, permissions and updates
+
+- **Crash recovery** offers to restore regular pages after an unexpected exit. When history is enabled, WebX protects the recovery list with your Windows account and tracks up to 24 page addresses per window. A restore opens up to 24 pages, with background pages loading when selected. A normal exit removes that window’s recovery list. Unsaved forms and playback positions are outside the recovery list.
+- **Site permissions** opens from the icon beside a website address. Manage access to the camera, microphone, location, notifications and other features. Allowing access requires confirmation. Review stored decisions at `webx://settings/permissions`. Ask or Default restores the runtime’s policy, which can be silent for some permissions.
+- **Browser updates** are under **Settings → About WebX**. By default, regular windows check the public [nothoov/WebX releases](https://github.com/nothoov/WebX/releases) on GitHub once per day while running. You can turn checks off. WebX downloads a new version when you choose **Install**. It checks the Windows ZIP against the release’s SHA-256 digest and verifies the packaged version. These builds are unsigned. Reopen WebX to use the update. The previous executable is kept under `%LOCALAPPDATA%\WebX\Previous versions` or beside the app when it is on a different drive.
 
 ## Make it yours
 
 | Feature | What you can do |
 | --- | --- |
 | WebX Guard | Click the shield for a live count of blocked requests. Change ad and tracker filtering, block scripts or make an exception for a site. |
-| Tabs | Drag tabs into order. Switch between horizontal and vertical layouts. Restore up to 24 regular pages on startup. |
+| Tabs | Drag tabs into order. Choose horizontal or collapsible vertical tabs, or switch on Compact toolbar in Appearance. Restore up to 24 regular pages on startup. |
 | Memory saver | Sleep idle tabs manually or automatically after five minutes or ten seconds. Automatic sleeping starts off. WebX skips the active tab and tabs playing audio, loading or downloading. |
 | New tab | Choose Dusk, Aurora or Slate. Show or hide the clock, edit shortcuts or start with a blank page. |
-| Search | Choose Google, DuckDuckGo or Bing. Try `@gh webview2` for GitHub or `@wiki astronomy` for Wikipedia. Right-click the address bar to copy a clean link or manage site search. |
+| Search | Type to see local matches from open tabs, shortcuts, bookmarks and saved history. Choose a result with the arrow keys and Enter. Try `@gh webview2` for GitHub or `@wiki astronomy` for Wikipedia. Right-click the address bar to copy a clean link or manage site search. |
 | Profile | Edit your local name and icon, import bookmarks from HTML, or export bookmarks and selected preferences as JSON. Backups exclude history, passwords and cookies. |
-| Extensions | Load compatible unpacked extensions from trusted folders in a regular profile. Store installation and extension toolbar popups are unavailable in v0.1. |
+| Extensions | Load compatible unpacked extensions from trusted folders in a regular profile. Store installation and extension toolbar popups are unavailable. |
 
 <p align="center">
   <a href="Art/Menu.png"><img src="Art/Menu.png" width="49%" alt="WebX menu"></a>
@@ -60,7 +90,10 @@ A fresh tab at 100% uses direct audio. After boosting, **Reload with direct audi
 | Ctrl+N / Ctrl+Shift+N | Open a regular or private window |
 | Ctrl+Tab / Ctrl+Shift+A | Switch tabs or search tabs |
 | Ctrl+D / Ctrl+B | Toggle a bookmark or open bookmarks |
-| Ctrl+H / Ctrl+J | Open history or downloads |
+| Ctrl+Shift+B | Show or hide the bookmarks bar |
+| Ctrl+H / Ctrl+J | Open history or the download manager |
+| Ctrl+Shift+R / Ctrl+F5 | Reload the current page without using the cache |
+| Ctrl+, / Alt+F | Open settings or the WebX menu |
 | Ctrl+Space / Shift+Esc | Open more tools or the task manager |
 | Ctrl+Shift+Y | Request playback resync |
 | F11 / Esc | Enter or exit fullscreen |
@@ -68,24 +101,22 @@ A fresh tab at 100% uses direct audio. After boosting, **Reload with direct audi
 ## Privacy and compatibility
 
 - WebX Guard checks requests locally against the bundled [HaGeZi Multi NORMAL list](https://github.com/hagezi/dns-blocklists). **Filter lists → Update filter list** downloads a fresh copy from GitHub. Ads delivered directly by the site may still appear. Fingerprint filtering targets known scripts and hosts. The experimental cookie setting restricts outgoing cross-site cookies. Embedded pages may still read their own cookies.
-- Regular browsing keeps up to 500 distinct addresses. Private tabs use a separate in-private profile and skip WebX history and closed-tab lists. Saved bookmarks, downloads and shared preferences remain. Multiple windows share one saved session, so the latest save takes precedence.
+- Regular browsing keeps up to 500 distinct addresses. The optional **Restore previous tabs** startup preference uses the latest saved regular session. Crash recovery tracks windows separately.
 - Sites that require external apps, custom protocols or privileged popups may have trouble signing in. The website language setting requests a preferred language from sites. The WebX interface is in English.
-- WebX uses [WebView2](https://learn.microsoft.com/en-us/microsoft-edge/webview2/) for website rendering. The Evergreen Runtime handles engine updates. WebX application updates are manual.
+- WebX uses [WebView2](https://learn.microsoft.com/en-us/microsoft-edge/webview2/) for website rendering. The Evergreen Runtime handles engine updates separately from WebX releases.
 
 ## Build from source
 
 The C# Windows Forms host manages windows, tabs, downloads and request filtering. The HTML, CSS and JavaScript in [UI](UI) run in a separate WebView2 profile. Website tabs have the WebX message bridge disabled.
 
-On Windows x64 with Git, PowerShell and .NET Framework 4.8, run the following commands.
+On Windows x64 with .NET Framework 4.8, open PowerShell in the extracted folder containing `build.ps1`.
 
 ```powershell
-git clone https://github.com/nothoov/WebX.git
-cd WebX
 .\build.ps1 -Test
 .\dist\WebX.exe
 ```
 
-The build script downloads the pinned WebView2 SDK, verifies its SHA-256 digest, compiles WebX and runs the address, Guard and link-cleaning tests. The output is in `dist\`. An optional [Windows build workflow](ci/build-windows.yml.example) is included as a template. To enable it in a fork, copy it to `.github/workflows/build.yml`.
+The build script downloads the pinned WebView2 SDK, checks its SHA-256 digest, compiles WebX and tests addresses, Guard, link cleaning, default browser registration, update packages and download file names. Registration tests use a simulated registry. The output is in `dist\`. An optional [Windows build workflow](ci/build-windows.yml.example) is included as a template. To enable it in a fork, copy it to `.github/workflows/build.yml`.
 
 ## Help and credits
 

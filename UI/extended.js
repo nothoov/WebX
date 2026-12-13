@@ -2,9 +2,9 @@
 'use strict';
 const initialPrefs={wall:'dusk',memory:0,side:false,light:false,clock:true,quick:true,engine:'Google',startup:'new',fullurl:false,
     strictDefault:false,saveHistory:true,language:'',autofill:false,passwords:false,ask:false,folder:'',pageZoom:100,
-    large:false,motion:false,blank:false,profileName:'',profileIcon:'🌎'};
-const settingPaths={home:'',look:'appearance',guard:'guard',privacy:'privacy',search:'search',extensions:'extensions',
-    autofill:'autofill',language:'languages',files:'downloads',access:'accessibility',system:'system',reset:'reset',about:'help'};
+    large:false,compact:false,collapsed:false,motion:false,blank:false,autoUpdates:true,bookmarkBar:false,profileName:'',profileIcon:'🌎'};
+const settingPaths={home:'',look:'appearance',defaults:'defaultbrowser',guard:'guard',privacy:'privacy',search:'search',extensions:'extensions',
+    permissions:'permissions',autofill:'autofill',language:'languages',files:'downloads',access:'accessibility',system:'system',reset:'reset',about:'help'};
 const sections=new Map();
 let openingSection='';
 function settingsCategory(){
@@ -65,6 +65,12 @@ function navigateSettings(text,newtab=false){
 }
 function updatePreferences(){
     document.body.classList.toggle('large',prefs.large);
+    document.body.classList.toggle('compact',prefs.compact&&!prefs.large);
+    document.body.classList.toggle('collapsed',prefs.collapsed&&prefs.side);
+    $('collapse').innerHTML=icon(prefs.collapsed?'PanelLeftOpen':'PanelLeftClose');
+    $('collapse').title=prefs.collapsed?'Expand tab sidebar':'Collapse tab sidebar';
+    $('collapse').setAttribute('aria-label',$('collapse').title);
+    $('collapse').setAttribute('aria-expanded',String(!prefs.collapsed));
     document.body.classList.toggle('lessMotion',prefs.motion);
     document.body.classList.toggle('blank',prefs.blank);
     $('brand').title=prefs.profileName?`${prefs.profileIcon} ${prefs.profileName} · WebX menu`:'WebX menu';
@@ -76,10 +82,22 @@ const settingRow=(name,desc,control)=>`<div class="wx-row"><div class="wx-label"
 const act=(id,label)=>`<button class="wx-action" id="option-${id}">${label}</button>`;
 const switchPref=(key,name)=>`<button class="switch" role="switch" data-pref="${key}" aria-label="${name}"></button>`;
 const choosePref=(key,values)=>`<select data-pref="${key}" aria-label="${key}">${values.map(([value,name])=>`<option value="${value}">${name}</option>`).join('')}</select>`;
-function setupMarkup(){
-    return settingRow('Default browser','Register WebX for web links and open Windows Default apps. You choose which browser Windows uses.',act('default','Open default apps'))+
-    settingRow('Pin WebX to the taskbar','Find WebX.exe, right-click it and choose Pin to taskbar. Windows may put this under Show more options.',act('pin','Show WebX.exe'))+
-    settingRow('New tab page','Hide the dashboard for a blank page. The toolbar and address bar stay visible.',switchPref('blank','Blank new tab'));
+function defaultBrowserMarkup(){
+    return settingRow('Open web links in WebX',
+        '<span id="wx-default-status" role="status">Checking your Windows settings…</span>',
+        act('default','Make WebX default'))+
+        settingRow('Choose in Windows','In Default apps, select WebX and choose Set default. You can also choose WebX for HTTP and HTTPS individually. Keep WebX.exe in the same folder after you set it up.',icon('Monitor'))+
+        settingRow('Pin WebX to the taskbar','Right-click WebX.exe and choose Pin to taskbar. Windows may put this under Show more options.',act('pin','Show WebX.exe'));
+}
+function defaultBrowserStatus({http,https}){
+    if(!$('wx-default-status'))return;
+    const both=http && https;
+    $('wx-default-status').textContent=both?'WebX is your default browser for HTTP and HTTPS links.':
+        http==null||https==null?'Check which browser opens web links in Windows Settings.':
+        http||https?'WebX opens '+(http?'HTTP':'HTTPS')+' links only. Choose both to open all web links here.':
+        'Another browser currently opens web links. Confirm the change in Windows Settings.';
+    $('option-default').textContent=both?'Manage in Windows':'Make WebX default';
+    $('option-default').classList.toggle('wx-primary',!both);
 }
 function extendedMarkup(key){
     switch(key){
@@ -118,6 +136,7 @@ function renderExtensions(items){
     $('addons').querySelectorAll('[data-ext]').forEach(el=>el.onclick=()=>send('extensions',{field:el.dataset.ext,value:el.dataset.eid}));
 }
 function bindExtendedSettings(){
+    send('defaultStatus');
     $('option-default').onclick=()=>send('defaultApps');
     $('option-pin').onclick=()=>send('pin');
     $('option-add').onclick=()=>send('extensions',{field:'add'});

@@ -1,13 +1,29 @@
 
 'use strict';
-let editingTarget;
+let editingTarget, contextSequence=0, pendingContext=0;
+function dismissContext(){
+    if(!pendingContext)return false;
+    pendingContext=0;
+    send('dismissContext');
+    return true;
+}
+// Only the trusted interface sends these signals. The host separately watches
+// for focus moving to a site, another browser window, or another application.
+document.addEventListener('pointerdown',dismissContext,true);
+document.addEventListener('wheel',dismissContext,{capture:true,passive:true});
+document.addEventListener('keydown',e=>{
+    if(e.key==='Escape'&&dismissContext()){
+        e.preventDefault();
+        e.stopImmediatePropagation();
+    }
+},true);
 function displayAddress(url){
     if(!url||prefs.fullurl) return url||'';
     return url.replace(/^https:\/\//,'').replace(/^([^/?#]+)\/$/,'$1');
 }
 document.addEventListener('contextmenu',e=>{
     e.preventDefault();
-    const field=e.target.closest('input:not([type=range]):not([type=checkbox])');
+    const field=e.target.closest('input:not([type=range]):not([type=checkbox]),textarea');
     const tab=e.target.closest('[data-tab]');
     if(!field&&!tab&&!e.target.closest('#start,#toolbar,#titlebar,#rail'))return;
     const input=field||(!tab&&e.target.closest('#address')?$('url'):null);
@@ -19,7 +35,8 @@ document.addEventListener('contextmenu',e=>{
         Object.assign(data,{field:input.id||'text',selection:input.value.slice(start,end),value:input.value,undo:document.queryCommandEnabled('undo')});
     }else if(tab){data.field='tab';data.id=+tab.dataset.tab}
     else data.field='start';
-    send('context',data);
+    pendingContext=++contextSequence;
+    send('context',{...data,index:pendingContext});
 });
 document.addEventListener('keydown',e=>{
     if(e.ctrlKey&&e.shiftKey&&e.code==='KeyC'&&(e.target===$('url')||e.target===$('search'))){
@@ -32,7 +49,7 @@ function editText(action,text){
     if(action==='engines'||action==='emoji'){show(action);return}
     if(action==='fullurl'){
         change('fullurl',!prefs.fullurl);$('url').blur();
-        $('url').value=displayAddress(active.url);
+        $('url').value=displayAddress(currentAddress());
         toast(prefs.fullurl?'Full URLs enabled':'Compact URLs enabled');
         return;
     }
@@ -50,17 +67,24 @@ function emojiPicker(box){
     for(const b of box.querySelectorAll('button'))b.onclick=()=>{show('');editText('insert',b.textContent)};
 }
 function restoreStart(){
-    if(state.privateWindow||active.url||state.tabs.length>1)return;
+    if(state.privateWindow||active.hidden||active.url||state.tabs.length>1)return;
+    if(typeof requestRecovery==='function')requestRecovery();
+    else restoreNormalStart(false);
+}
+function restoreNormalStart(live){
+    if(state.privateWindow||active.hidden||active.url||state.tabs.length>1)return;
     if(prefs.startup==='url'&&/^https?:\/\//.test(prefs.startUrl||''))go(prefs.startUrl);
-    if(prefs.startup==='resume'){
-        const previous=read('session',[]).filter(x=>typeof x==='string'&&/^https?:\/\//.test(x)).slice(0,24);
+    if(prefs.saveHistory&&!live&&prefs.startup==='resume'){
+        const stored=read('session',[]);
+        if(!Array.isArray(stored))return;
+        const previous=stored.filter(x=>typeof x==='string'&&x.length<8192&&/^https?:\/\//.test(x)).slice(0,24);
         if(previous.length) send('restore',{links:previous});
     }
 }
 function saveSession(){
     if(state.privateWindow||!active.id)return;
     const urls=state.tabs.filter(t=>!t.hidden&&t.url&&t.url.length<8192).map(t=>t.url);
-    if(prefs.startup==='resume')save('session',urls.slice(0,24));
+    if(prefs.saveHistory&&prefs.startup==='resume')save('session',urls.slice(0,24));
     else if(localStorage.getItem('session'))localStorage.removeItem('session');
 }
 window.addEventListener('storage',e=>{

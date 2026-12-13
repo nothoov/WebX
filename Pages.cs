@@ -33,6 +33,8 @@ namespace WebX
                 options.IsInPrivateModeEnabled = t.Private;
                 await view.EnsureCoreWebView2Async(env, options);
                 if (view.IsDisposed || view != t.View || IsDisposed) return;
+                if (view.CoreWebView2.Profile.IsInPrivateModeEnabled != t.Private)
+                    throw new InvalidOperationException("Unexpected browsing profile");
                 t.Ready = true;
                 Connect(t, view);
                 LowerTarget(t);
@@ -55,12 +57,8 @@ namespace WebX
             ConnectAudio(t, view);
             core.ContainsFullScreenElementChanged += (s,e) => Later(() => {
                 if (IsDisposed || t != active || view != t.View || t.Core == null) return;
-                if (core.ContainsFullScreenElement && !full)
-                {
-                    Fullscreen();
-                    playerFull = true;
-                }
-                else if (!core.ContainsFullScreenElement && full && playerFull) Fullscreen();
+                if (core.ContainsFullScreenElement) SetFullscreen(true, true);
+                else if (playerFull) SetFullscreen(false, true);
             });
             core.Settings.IsWebMessageEnabled = false;
             core.Settings.AreHostObjectsAllowed = false;
@@ -68,6 +66,14 @@ namespace WebX
             core.Settings.IsSwipeNavigationEnabled = true;
             ApplyPrefs(t,true);
             view.KeyDown += KeysDown;
+            view.Enter += (s,e) => {
+                if (t != active || view != t.View) return;
+                DismissContext();
+                HideSuggestions();
+                Send(new { kind="pageFocus", id=t.Id, pointer=Control.MouseButtons!=MouseButtons.None });
+            };
+            view.GotFocus += (s,e) => { if (t == active && view == t.View) DismissContext(); };
+            core.ContextMenuRequested += (s,e) => DismissContext();
             view.ZoomFactorChanged += (s,e) => dirty = true;
             core.NavigationStarting += (s,e) => {
                 if (t.View != view || !Address.IsWeb(e.Uri))
@@ -135,20 +141,8 @@ namespace WebX
             core.WindowCloseRequested += (s,e) => Later(() => { if (view == t.View) Remove(t); });
             core.LaunchingExternalUriScheme += (s,e) => e.Cancel = true;
             core.DownloadStarting += (s,e) => {
-                AskDownload(e);
-                var op = e.DownloadOperation;
-                t.Downloading++;
-                bool counted = true;
-                op.StateChanged += (a,b) => {
-                    if (t.View != view) return;
-                    bool running = op.State == CoreWebView2DownloadState.InProgress;
-                    if (counted != running) { t.Downloading += running ? 1 : -1; counted = running; }
-                };
-                if (t.Private) return;
-                var id = Guid.NewGuid().ToString("N");
-                Action report = () => Send(new { kind = "file", id, name = Path.GetFileName(op.ResultFilePath), status = op.State.ToString() });
-                op.StateChanged += (a,b) => report();
-                report();
+                if (t.View != view) { e.Cancel = true; return; }
+                AskDownload(e, () => TrackDownload(t,view,e));
             };
             core.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All, CoreWebView2WebResourceRequestSourceKinds.All);
             core.WebResourceRequested += (s,e) => {

@@ -17,21 +17,30 @@ function syncSettings() {
 }
 
 function drawSettings(box) {
-    const categories = [
-        ['home','House','Get started'],
-        ['look','Palette','Appearance'],
-        ['guard','ShieldCheck','WebX Guard'],
-        ['privacy','LockKeyhole','Privacy and security'],
-        ['search','Search','Search engine'],
-        ['extensions','LayoutGrid','Extensions'],
-        ['autofill','SquarePen','Autofill and passwords'],
-        ['language','Globe','Languages'],
-        ['files','Download','Downloads'],
-        ['access','SlidersHorizontal','Accessibility'],
-        ['system','Monitor','System'],
-        ['reset','ListRestart','Reset settings'],
-        ['about','Info','About WebX']
+    const groups = [
+        ['Personalize',[
+            ['home','House','Get started'],
+            ['look','Palette','Appearance'],
+            ['defaults','Globe','Default browser']
+        ]],
+        ['Browsing',[
+            ['guard','ShieldCheck','WebX Guard'],
+            ['privacy','LockKeyhole','Privacy and security'],
+            ['permissions','SlidersHorizontal','Site permissions'],
+            ['search','Search','Search engine'],
+            ['extensions','LayoutGrid','Extensions'],
+            ['autofill','SquarePen','Autofill and passwords']
+        ]],
+        ['Preferences',[
+            ['language','Globe','Languages'],
+            ['files','Download','Downloads'],
+            ['access','SlidersHorizontal','Accessibility'],
+            ['system','Monitor','System'],
+            ['reset','ListRestart','Reset settings']
+        ]],
+        ['', [['about','Info','About WebX']]]
     ];
+    const categories = groups.flatMap(([,items])=>items);
     const row = (label, detail, control, tags='', stacked=false) => `
         <div class="wx-row${stacked ? ' wx-stack' : ''}" data-match="${esc(tags)}">
             <div class="wx-label"><strong>${label}</strong>${detail ? `<p>${detail}</p>` : ''}</div>
@@ -51,8 +60,10 @@ function drawSettings(box) {
             + row('Tab layout','Choose where tabs appear.',group('side','Tab layout',[
                 [false,'Horizontal',icon('PanelTop')],[true,'Vertical',icon('PanelLeft')]
             ]),'top left sidebar')
+            + togglePref('compact','Compact toolbar','Reduce the height of the tab strip and address bar. Larger controls take priority.','density')
+            + togglePref('bookmarkBar','Show bookmarks bar','Keep favorite pages under the address bar. Toggle with Ctrl+Shift+B.','favorites shortcuts')
             + togglePref('fullurl','Always show full URLs','Keep https:// visible in the address bar.','address links'),
-        home: profileMarkup() + setupMarkup() + row('When WebX opens','',`
+        home: profileMarkup() + row('When WebX opens','',`
             <div class="wx-startup">
                 <select id="wx-start" aria-label="When WebX opens">
                     <option value="new">Open a new tab</option>
@@ -71,7 +82,9 @@ function drawSettings(box) {
                 name.toLowerCase(),name,'<div class="wx-sample wx-backdrop"></div>'
             ]),'wx-themes wx-walls'),'background image',true)
             + togglePref('clock','Clock and date','','new tab')
-            + togglePref('quick','Show shortcuts','Display your favorite sites on new tabs.','quick links'),
+            + togglePref('quick','Show shortcuts','Display your favorite sites on new tabs.','quick links')
+            + togglePref('blank','Use a blank new tab','Hide the dashboard for a blank page. The toolbar and address bar stay visible.'),
+        defaults: defaultBrowserMarkup(),
         search: row('Default search engine','Used in the address bar and on new tabs.',
             `<select data-pref="engine" aria-label="Default search engine">${providers.map(p=>`<option>${esc(p)}</option>`).join('')}</select>`)
             + row('Site search','Manage shortcuts for searching individual websites.',button('engines','Manage','ChevronRight'),'keywords'),
@@ -81,6 +94,7 @@ function drawSettings(box) {
             + row('Filter list','<span id="wx-rules"></span> domains in the local list.',button('update','Update list'),'ads trackers blocking'),
         privacy: togglePref('saveHistory','Save browsing history','Keep a list of pages visited in regular tabs.','save history')
             + row('Clear browsing data','Choose what to remove from this device.',button('erase','Choose data','ChevronRight'),'history cookies cache'),
+        permissions: permissionMarkup(),
         system: row('Use hardware acceleration when available',
             'Keep this on for smoother video. Turn it off to troubleshoot graphics problems.' +
             '<span id="wx-gpu-restart" role="status" hidden><br><strong>Close all WebX windows and reopen WebX to apply this change.</strong></span>',
@@ -90,74 +104,139 @@ function drawSettings(box) {
             `<select data-pref="memory" aria-label="Memory saver"><option value="0">Off</option><option value="1">After 5 minutes</option><option value="2">After 10 seconds</option></select>`,'performance RAM automatic sleeping')
             + row('Tabs that stay awake','WebX skips the active tab and tabs that are loading, playing audio or downloading files. Sleeping tabs may receive notifications late.',icon('Moon'),'memory saver')
             + row('Performance','See how much memory your tabs are using.',button('tasks','Task manager','Gauge'),'tasks RAM')
-            + row('Default browser','Windows manages your default browser in Settings under Apps and Default apps.',icon('Monitor'),'system windows'),
+            + row('Default browser','Choose which browser opens links from other apps.',button('open-defaults','Manage','ChevronRight'),'system windows'),
         extensions: extendedMarkup('extensions'),
         autofill: extendedMarkup('autofill'),
         language: extendedMarkup('language'),
         files: extendedMarkup('files'),
         access: extendedMarkup('access'),
         reset: extendedMarkup('reset'),
-        about: row('WebX','Version 0.1 · Windows x64','<img class="wx-logo" src="mark.png" alt="">','version')
+        about: row('WebX','Version 0.2 · Windows x64','<img class="wx-logo" src="mark.png" alt="">','version')
+            + updateMarkup()
+            + togglePref('autoUpdates','Check for updates automatically','Check nothoov/WebX on GitHub once a day while WebX is open. You decide when to install.','browser upgrades')
             + row('Discord support','Get help and share feedback with the WebX community.',
             `<button class="wx-action" id="wx-help" title="https://discord.gg/89YeTh3zgB">${discordMark}Join Discord${icon('ArrowUpRight')}</button>`,'support community help discord')
     };
-    box.innerHTML = `<div id="wx-settings">
+    box.innerHTML = `<div id="wx-settings" tabindex="-1">
         <nav aria-label="Settings categories">
-            <div class="wx-brand"><img src="mark.png" alt=""> WebX</div>
-            <div class="wx-filter">${icon('Search')}<input id="wx-filter" type="search" placeholder="Search settings" aria-label="Search settings" autocomplete="off"></div>
+            <div class="wx-brand"><img src="mark.png" alt="">WebX</div>
+            <select id="wx-category-picker" aria-label="Settings category">
+                ${categories.map(([key,,name])=>`<option value="${key}">${name}</option>`).join('')}
+            </select>
+            <div class="wx-filter">${icon('Search')}<input id="wx-filter" type="search" placeholder="Search settings" aria-label="Search settings" aria-controls="wx-results" aria-keyshortcuts="/ Control+f" autocomplete="off"><kbd aria-hidden="true">/</kbd></div>
             <div class="wx-nav">
-                ${categories.map(([key,glyph,name])=>`<button data-category="${key}">${icon(glyph)}${name}</button>`).join('')}
+                ${groups.map(([name,items])=>`<div class="wx-nav-set" role="group" aria-label="${name||'WebX'}">
+                    ${name?`<div class="wx-subhead">${name}</div>`:''}
+                    ${items.map(([key,glyph,label])=>`<button data-category="${key}" aria-controls="wx-${key}-group">${icon(glyph)}${label}</button>`).join('')}
+                </div>`).join('')}
             </div>
         </nav>
-        <div class="wx-main">
+        <div class="wx-main" role="region" aria-labelledby="wx-title">
             <div class="wx-wrap">
-                <div class="wx-head"><h2 id="wx-title">Settings</h2>
+                <div class="wx-head"><div><div class="wx-eyebrow">${icon('SlidersHorizontal')} Settings</div>
+                    <h2 id="wx-title" aria-live="polite">Settings</h2></div>
                     <button id="wx-close" class="btn" aria-label="Close settings" title="Close settings (Esc)">${icon('X')}</button>
                 </div>
-                <div class="wx-groups">${categories.map(([key,glyph,name])=>`
-                    <section id="wx-${key}-group"><h3>${name}</h3><div class="wx-sheet">${settings[key]}</div></section>`).join('')}
-                <div id="wx-none" hidden>${icon('Search')}<strong>No settings found</strong><p>Try a different search term.</p></div>
+                <div class="wx-groups" id="wx-results">${categories.map(([key,glyph,name])=>`
+                    <section id="wx-${key}-group"><h3><button data-open="${key}">${icon(glyph)}${name}${icon('ChevronRight')}</button></h3><div class="wx-sheet">${settings[key]}</div></section>`).join('')}
+                <div id="wx-none" hidden>${icon('Search')}<strong>No settings found</strong><p>Try a different search term.</p><button id="wx-clear" class="wx-action">Clear search</button></div>
                 </div>
             </div>
         </div></div>`;
 
     const root = $('wx-settings'), filter = $('wx-filter'), start = $('wx-start');
+    const picker = $('wx-category-picker'), nav = Array.from(root.querySelectorAll('[data-category]'));
+    // Keep the existing form controls and their IDs together when grouping setup tasks.
+    const profile = root.querySelector('#wx-home-group .wx-sheet');
+    const startup = document.createElement('div');
+    startup.className = 'wx-sheet';
+    const moveRow = (el, target) => target.append(el.closest('.wx-row'));
+    for (const el of [start, root.querySelector('[data-pref=blank]'), root.querySelector('.wx-walls'),
+        root.querySelector('[data-pref=clock]'), root.querySelector('[data-pref=quick]')]) moveRow(el, startup);
+    profile.after(startup);
+    // A search must never expose the reset confirmation without an explicit click.
+    $('option-reset').closest('.wx-row').append($('resetcheck'));
+    $('resetcheck').classList.remove('wx-row');
+    root.querySelectorAll('.wx-row').forEach(row=>{
+        const title = row.querySelector('.wx-label strong')?.textContent;
+        const select = row.querySelector('select[data-pref]');
+        if (title && select) select.setAttribute('aria-label',title);
+    });
     let current = settingsCategory();
     if (!categories.some(([key]) => key === current)) current = 'home';
     let lastRoute;
     function browse() {
+        $('resetcheck').hidden = true;
         if (current !== lastRoute) {
             lastRoute = current;
             settingsRoute(current);
         }
         const terms = filter.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
-        $('wx-title').textContent = terms.length ? 'Search results' : categories.find(c=>c[0]===current)[2];
         root.classList.toggle('wx-searching',!!terms.length);
+        picker.value = current;
         let count = 0;
         for (const [key,,name] of categories) {
             const section = $('wx-'+key+'-group');
             let matched = false;
             for (const el of section.querySelectorAll('.wx-row')) {
-                const content = [name,el.dataset.match,el.textContent].join(' ').toLowerCase();
+                // Reset describes most other categories. Index its action name only.
+                const text = key==='reset' ? 'restore preferences factory defaults' :
+                    key==='permissions' ? 'saved site permissions' : el.textContent;
+                const content = [name,el.dataset.match,text].join(' ').toLowerCase();
                 el.hidden = terms.length ? !terms.every(term => content.includes(term)) : current !== key;
-                if (!el.hidden) matched = true;
+                if (!el.hidden) {matched = true; count++;}
             }
             section.hidden = !matched;
-            if (matched) count++;
         }
+        bindPermissions();
+        $('wx-title').textContent = terms.length ? `${count} search result${count===1?'':'s'}` : categories.find(c=>c[0]===current)[2];
         $('wx-none').hidden = count !== 0;
-        root.querySelectorAll('[data-category]').forEach(b=>b.setAttribute('aria-current',!terms.length && b.dataset.category === current ? 'page' : 'false'));
+        for(const b of nav){
+            const selected=b.dataset.category===current;
+            b.setAttribute('aria-current',!terms.length && selected?'page':'false');
+            b.tabIndex=selected?0:-1;
+        }
         root.querySelector('[data-category][aria-current=page]')?.scrollIntoView({block:'nearest',inline:'nearest'});
         root.querySelector('.wx-main').scrollTop = 0;
     }
-    root.querySelectorAll('[data-category]').forEach(b=>b.onclick=()=>{
-        current = b.dataset.category;
+    function openSection(key){
+        current = key;
         filter.value = '';
         browse();
-    });
+    }
+    for (const b of nav) b.onclick=()=>openSection(b.dataset.category);
+    for (const b of root.querySelectorAll('[data-open]')) b.onclick=()=>{
+        openSection(b.dataset.open);
+        root.querySelector('.wx-nav [aria-current=page]')?.focus();
+    };
+    root.querySelector('.wx-nav').onkeydown=e=>{
+        const i = nav.indexOf(e.target);
+        if (i<0) return;
+        const next = {ArrowUp:(i+nav.length-1)%nav.length,ArrowDown:(i+1)%nav.length,Home:0,End:nav.length-1}[e.key];
+        if(next===undefined)return;
+        e.preventDefault();
+        nav[next].focus();
+        nav[next].click();
+    };
+    root.onkeydown=e=>{
+        if (e.key==='Escape' && !$('resetcheck').hidden) {
+            e.preventDefault(); e.stopPropagation(); $('option-cancel').click();
+        } else if (!e.altKey && !e.metaKey && (
+            (e.key==='/' && !e.ctrlKey && !e.target.closest('input,select,textarea')) ||
+            (e.ctrlKey && !e.shiftKey && e.key.toLowerCase()==='f')
+        )) {
+            e.preventDefault(); e.stopPropagation(); filter.focus(); filter.select();
+        }
+    };
+    picker.onchange=()=>openSection(picker.value);
+    $('wx-clear').onclick=()=>{openSection(current);filter.focus()};
     filter.oninput = browse;
     filter.onkeydown = e=>{
-        if (e.key==='Escape' && filter.value) {e.preventDefault();e.stopPropagation();filter.value='';browse();}
+        if (e.key==='Escape' && filter.value) {e.preventDefault();e.stopPropagation();openSection(current);}
+        if (e.key==='Enter' && !e.isComposing) {
+            e.preventDefault(); e.stopPropagation();
+            root.querySelector('.wx-row:not([hidden]) :is(select,input,button):not([hidden],:disabled)')?.focus();
+        }
     };
     root.querySelectorAll('[data-pref]').forEach(el=>{
         const key = el.dataset.pref;
@@ -198,13 +277,18 @@ function drawSettings(box) {
         }
     };
     $('wx-update').onclick = ()=>{send('update')};
+    $('wx-open-defaults').onclick = ()=>{openSection('defaults');$('option-default').focus()};
     $('wx-gpu').onclick = ()=>send('acceleration',{index:state.hardwareAcceleration === false ? 1 : 0});
     $('wx-help').onclick = ()=>go('https://discord.gg/89YeTh3zgB',true);
+    bindUpdates();
     for (const key of ['engines','erase','tasks']) $('wx-'+key).onclick = ()=>show(key);
     $('wx-close').onclick = closeSettings;
     bindProfile();
     bindExtendedSettings();
+    $('option-reset').addEventListener('click',()=>$('option-cancel').focus());
+    $('option-cancel').addEventListener('click',()=>$('option-reset').focus());
     browse();
     syncSettings();
+    if(document.activeElement===document.body)root.focus({preventScroll:true});
 }
 

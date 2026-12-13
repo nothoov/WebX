@@ -1,51 +1,109 @@
+/* Settings use their own layout so controls never squeeze the browsing area. */
 #panel.catalog {
-    --page:#10121a; --rail:#151822; --sheet:#1b1f2b; --border:#ffffff16;
-    --active:#263961; --blue:#a8c7ff; --bright:#648eff;
-    width:100%; height:100%; min-width:0; border:none; background:var(--page); container-type:inline-size;
+    --page:#10131d; --rail:#151925; --sheet:#1a1f2d; --border:#a9c3fa21;
+    --active:#283951; --blue:#abcaff; --bright:#79aaff;
+    --row-pad:clamp(14px,1.24cqw,21px); --gutter:clamp(16px,1.8cqw,28px);
+    width:100%; height:100%; min-width:0; border:none; color:var(--ink);
+    background:radial-gradient(ellipse at 74% -28%,#4a6ad71e,transparent 65%),var(--page);
+    container-type:inline-size;
 }
 body.light #panel.catalog {
-    --page:#f3f5fa; --rail:#eaeef6; --sheet:white; --border:#172a4f1c;
-    --active:#d9e5ff; --blue:#264fc0; --bright:#416fe7;
+    --page:#f2f5fb; --rail:#eaf0fa; --sheet:white; --border:#172a4f1c;
+    --active:#d8e7ff; --blue:#2952ac; --bright:#416fe7;
 }
 #panel.catalog #heading {display:none}
 #panel.catalog #content {height:100%;padding:0;overflow:hidden}
-#panel.catalog #wx-settings {display:grid;grid-template-columns:clamp(250px,22cqw,292px) minmax(0,1fr);grid-template-rows:minmax(0,1fr);height:100%;line-height:1.45}
-#panel.catalog nav {display:flex;flex-direction:column;gap:22px;background:var(--rail);border-right:1px solid var(--border);padding:30px 17px 16px;min-height:0}
-#panel.catalog .wx-brand {display:flex;align-items:center;gap:10px;padding:0 9px;font-size:26px;font-weight:650;letter-spacing:-1px}
-#panel.catalog .wx-brand img {width:38px;height:38px}
-#panel.catalog .wx-filter {display:flex;align-items:center;gap:10px;border:1px solid var(--border);background:var(--page);padding:0 13px;color:var(--mute);border-radius:10px;height:40px;flex:none}
+#panel.catalog #wx-settings {
+    display:grid;grid-template-columns:clamp(236px,21cqw,288px) minmax(0,1fr);
+    grid-template-rows:minmax(0,1fr);height:100%;max-width:1660px;
+    margin:0 auto;outline:none;line-height:1.4;
+}
+#panel.catalog :is(button,select,input):focus-visible {outline:2px solid var(--bright);outline-offset:2px}
+#panel.catalog nav {
+    display:flex;flex-direction:column;gap:17px;padding:21px 15px 12px;min-height:0;
+    background:linear-gradient(157deg,#5d96ff12,transparent 50%),var(--rail);border-right:1px solid var(--border)
+}
+#panel.catalog .wx-brand {display:flex;align-items:center;gap:9px;padding:0 9px;font-size:24px;font-weight:680;letter-spacing:-.95px}
+#panel.catalog .wx-brand img {width:32px;height:32px}
+#panel.catalog .wx-filter {
+    display:flex;align-items:center;gap:9px;border:1px solid var(--border);background:var(--page);
+    padding:0 11px;color:var(--mute);border-radius:11px;height:40px;flex:none;min-width:0
+}
 #panel.catalog .wx-filter:focus-within {border-color:var(--bright);box-shadow:0 0 0 3px var(--wash)}
-#panel.catalog .wx-filter input {height:100%;color:var(--ink)}
-#panel.catalog .wx-filter svg {width:17px}
-#panel.catalog .wx-nav {display:flex;flex:1;min-height:0;flex-direction:column;gap:3px;overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;overscroll-behavior:contain}
-#panel.catalog .wx-nav button {justify-content:flex-start;gap:11px;color:var(--mute);font-weight:500;flex:none;min-height:39px;padding:8px 10px;border-radius:10px;text-align:left}
+#panel.catalog .wx-filter input {height:100%;color:var(--ink);outline:none}
+#panel.catalog .wx-filter svg {width:16px}
+#panel.catalog kbd {display:grid;place-items:center;border-radius:5px;border:1px solid var(--border);height:20px;width:19px;font:12px "Segoe UI",sans-serif}
+#panel.catalog .wx-filter:focus-within kbd,#panel.catalog .wx-filter:has(input:not(:placeholder-shown)) kbd {display:none}
+#panel.catalog .wx-nav {
+    display:flex;flex:1;min-height:0;flex-direction:column;gap:clamp(10px,1.65vh,19px);
+    overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;overscroll-behavior:contain
+}
+#panel.catalog .wx-nav-set {display:grid;gap:2px}
+#panel.catalog .wx-nav-set:last-child {border-top:1px solid var(--border);padding-top:9px}
+#panel.catalog .wx-subhead {font-size:10px;font-weight:650;color:var(--mute);text-transform:uppercase;letter-spacing:1.4px;padding:0 11px 4px}
+#panel.catalog .wx-nav button {
+    position:relative;justify-content:flex-start;gap:10px;color:var(--mute);
+    font-size:14px;font-weight:460;min-height:clamp(34px,4vh,43px);padding:6px 11px;border-radius:10px;text-align:left;
+}
+#panel.catalog .wx-nav button:focus-visible {outline-offset:-2px}
 #panel.catalog .wx-nav button:hover {color:var(--ink)}
-#panel.catalog .wx-nav button[aria-current=page] {background:var(--active);color:var(--blue);font-weight:600}
-#panel.catalog .wx-main {min-width:0;overflow:auto;scrollbar-width:thin;padding:clamp(24px,3cqw,58px) clamp(24px,5cqw,96px) 48px}
-#panel.catalog .wx-wrap {margin:auto;max-width:810px}
-#panel.catalog .wx-head {display:flex;align-items:center;justify-content:space-between;gap:15px;margin-bottom:24px}
-#panel.catalog .wx-head h2 {font:620 clamp(25px,2.4cqw,34px)/1.3 "Segoe UI Variable Display","Segoe UI",sans-serif;letter-spacing:-.75px;margin:0}
-#panel.catalog .wx-head .btn {border-radius:50%;color:var(--mute);width:36px;height:36px;border:1px solid var(--border)}
-#panel.catalog .wx-groups {display:grid;gap:22px}
-#panel.catalog #content h3 {display:none;margin:0 0 10px 2px;font-size:15px;color:var(--mute)}
+#panel.catalog .wx-nav button[aria-current=page] {
+    background:linear-gradient(108deg,#3f9bff2b,#816dff1c);
+    box-shadow:inset 3px 0 var(--bright);color:var(--blue);font-weight:600
+}
+#panel.catalog .wx-nav button svg {height:17px;width:17px}
+#panel.catalog .wx-nav button[aria-current=page] svg {color:var(--blue)}
+#panel.catalog #wx-category-picker {display:none}
+
+/* Page header and independently scrolling settings sheets. */
+#panel.catalog .wx-main {
+    min-width:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;
+    padding:clamp(20px,2.2cqw,40px) clamp(22px,3.3cqw,70px) 48px;scroll-padding-block:20px
+}
+#panel.catalog .wx-wrap {margin:auto;max-width:950px}
+#panel.catalog .wx-head {
+    display:flex;align-items:center;justify-content:space-between;gap:12px;
+    min-height:clamp(94px,8.75cqw,139px);padding:18px var(--gutter);
+    border-radius:18px;overflow:hidden;background:linear-gradient(90deg,#071535dd,#10162b0d 89%),url(dusk.jpg) center 68% / cover;
+    box-shadow:inset 0 0 0 1px #ffffff1f;margin:0 0 16px;color:white
+}
+body[data-wall=aurora] #panel.catalog .wx-head {background:radial-gradient(ellipse at 100% 114%,#0e8274,transparent 65%),linear-gradient(112deg,#101d3b,#234998)}
+body[data-wall=slate] #panel.catalog .wx-head {background:linear-gradient(125deg,#1c2130,#393c4b)}
+#panel.catalog .wx-eyebrow {display:flex;align-items:center;gap:7px;color:#d4e2ff;font-size:12px;letter-spacing:.28px;font-weight:550;margin-bottom:6px}
+#panel.catalog .wx-eyebrow svg {width:15px;height:15px}
+#panel.catalog .wx-head h2 {font:650 clamp(24px,2.25cqw,34px)/1.16 "Segoe UI Variable Display","Segoe UI",sans-serif;letter-spacing:-.9px;margin:0;text-shadow:0 1px 8px #0003}
+#panel.catalog .wx-head .btn {color:white;background:#0f1d43b0;border:1px solid #ffffff4d;border-radius:50%;width:35px;height:35px}
+#panel.catalog .wx-head .btn:hover {background:#172447d9}
+#panel.catalog .wx-groups {display:grid;gap:20px;grid-template-columns:minmax(0,1fr)}
+#panel.catalog #content h3 {display:none;margin:0 0 7px 2px;font-size:14px;color:var(--blue)}
 #panel.catalog #content .wx-searching h3 {display:block}
-#panel.catalog .wx-sheet {background:var(--sheet);border:1px solid var(--border);border-radius:17px;box-shadow:0 4px 12px #00000005;padding:0 clamp(18px,2.25cqw,30px)}
-#panel.catalog .wx-row {display:flex;align-items:center;gap:20px;justify-content:space-between;padding:23px 0;flex-wrap:wrap}
+#panel.catalog #content h3 button {gap:8px;padding:4px 7px}
+#panel.catalog #content h3 button svg {width:15px}
+#panel.catalog .wx-sheet {
+    background:var(--sheet);border:1px solid var(--border);border-radius:16px;
+    padding:0 var(--gutter);box-shadow:0 4px 14px #02072206;
+}
+#panel.catalog .wx-sheet:not(:has(>.wx-row:not([hidden]))) {display:none}
+#panel.catalog .wx-sheet:has(>.wx-row:not([hidden])) ~ .wx-sheet {margin-top:14px}
+#panel.catalog .wx-row {display:flex;align-items:center;gap:13px 20px;justify-content:space-between;padding:var(--row-pad) 0;flex-wrap:wrap}
 #panel.catalog .wx-row:not([hidden]) ~ .wx-row {border-top:1px solid var(--border)}
-#panel.catalog .wx-label {flex:1 1 195px}
-#panel.catalog .wx-label strong {font-size:15px;font-weight:580}
-#panel.catalog #content .wx-row p {font-size:13px;line-height:1.55;margin:4px 0 0;max-width:56ch}
-#panel.catalog .wx-row>svg {width:28px;height:28px;color:var(--blue)}
-#panel.catalog .wx-stack {display:grid;grid-template-columns:minmax(0,1fr);gap:15px}
+#panel.catalog .wx-label {flex:1 1 185px;min-width:0;overflow-wrap:anywhere}
+#panel.catalog .wx-label strong {font-size:15px;font-weight:600;letter-spacing:-.12px}
+#panel.catalog #content .wx-row p {font-size:13px;line-height:1.5;color:var(--mute);margin:4px 0 0;max-width:66ch}
+#panel.catalog .wx-row>svg {width:24px;height:24px;color:var(--blue)}
+#panel.catalog .wx-stack {display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+#panel.catalog .wx-stack:has(>.wx-startup) {display:flex}
+#panel.catalog .wx-stack:has(#wx-startform:not([hidden])) {display:grid}
 #panel.catalog .wx-choices {display:flex;gap:3px;border-radius:11px;padding:4px;background:var(--page);max-width:100%}
-#panel.catalog .wx-choices button {flex:1;gap:7px;padding:9px 13px;font-size:13px;font-weight:500;color:var(--mute);min-width:0}
+#panel.catalog .wx-choices button {flex:1;gap:7px;padding:8px 13px;font-size:13px;font-weight:500;color:var(--mute);min-width:0}
 #panel.catalog .wx-choices button[aria-pressed=true] {background:var(--active);color:var(--blue)}
-#panel.catalog .wx-themes {gap:16px;padding:0;background:transparent}
-#panel.catalog .wx-themes button {gap:9px;flex-direction:column;padding:6px 6px 10px;border:2px solid transparent;border-radius:12px;font-size:14px}
+#panel.catalog .wx-themes {gap:14px;padding:0;background:transparent}
+#panel.catalog .wx-themes button {gap:8px;flex-direction:column;padding:6px 6px 9px;border:2px solid transparent;border-radius:12px;font-size:14px}
 #panel.catalog .wx-themes button[aria-pressed=true] {background:var(--wash);border-color:var(--bright)}
 #panel.catalog .wx-themes button span {position:relative}
-#panel.catalog .wx-themes button[aria-pressed=true] span:before {content:"";position:absolute;left:-16px;top:5px;width:5px;height:9px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg)}
-#panel.catalog .wx-sample {display:block;width:100%;height:clamp(112px,14cqw,174px);overflow:hidden;border-radius:7px;box-shadow:0 0 0 1px #8799b447;background:#252a39}
+#panel.catalog .wx-themes button[aria-pressed=true] span:before {content:"";position:absolute;left:-16px;top:4px;width:5px;height:9px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg)}
+#panel.catalog .wx-sample {display:block;width:100%;height:clamp(90px,12.5cqw,169px);overflow:hidden;border-radius:7px;box-shadow:0 0 0 1px #8799b447;background:#252a39}
+#panel.catalog .wx-walls .wx-sample {height:clamp(76px,10cqw,135px)}
 #panel.catalog .wx-strip {display:flex;align-items:center;height:13%;gap:4px;padding:0 4%;background:#0d101a}
 #panel.catalog .wx-strip i {width:5px;height:5px;background:#626b82;border-radius:50%}
 #panel.catalog .wx-strip em {height:74%;width:30%;margin:0 0 0 7px;align-self:flex-end;border-radius:4px 4px 0 0;background:#252a39}
@@ -54,7 +112,7 @@ body.light #panel.catalog {
 #panel.catalog .wx-day .wx-strip {background:#d1d9e9}
 #panel.catalog .wx-day .wx-strip em {background:white}
 #panel.catalog .wx-day .wx-bar {background:#e0e5ef}
-#panel.catalog .wx-background {background:#111522;height:71%;margin-top:0;position:relative;top:7%;display:flex;gap:11%;flex-direction:column;justify-content:center;align-items:center}
+#panel.catalog .wx-background {background:#111522;height:71%;position:relative;top:7%;display:flex;gap:11%;flex-direction:column;justify-content:center;align-items:center}
 #panel.catalog .wx-day .wx-background {background:#f2f5fc}
 #panel.catalog .wx-background img {height:38%;width:auto}
 #panel.catalog .wx-background:after {content:"";width:55%;height:11%;background:#ffffff25;border:1px solid #889abb35;border-radius:20px}
@@ -62,59 +120,106 @@ body.light #panel.catalog {
 #panel.catalog [data-option=dusk] .wx-backdrop {background:url('dusk.jpg') center/cover}
 #panel.catalog [data-option=aurora] .wx-backdrop {background:radial-gradient(ellipse at 80% 110%,#094790,transparent 65%),radial-gradient(ellipse at 10% 110%,#008b86,transparent 57%),linear-gradient(140deg,#0b1834,#19153d)}
 #panel.catalog [data-option=slate] .wx-backdrop {background:#161922}
-#panel.catalog .wx-action {height:39px;gap:10px;font-weight:550;padding:0 15px;border-radius:10px;border:1px solid var(--border);background:var(--wash);color:var(--blue)}
+#panel.catalog .wx-action {min-height:37px;gap:9px;font-weight:550;padding:6px 14px;border-radius:10px;border:1px solid var(--border);background:var(--wash);color:var(--blue)}
 #panel.catalog .wx-action:hover {background:var(--active)}
+#panel.catalog .wx-action.wx-primary {background:#a9c6ff;color:#101f40;border-color:transparent}
+#panel.catalog .wx-action.wx-primary:hover {background:#c2d8ff}
+body.light #panel.catalog .wx-action.wx-primary {background:#244eb3;color:white}
+body.light #panel.catalog .wx-action.wx-primary:hover {background:#173e9a}
 #panel.catalog .wx-action svg {width:16px}
 #panel.catalog #wx-help {background:#5865f2;color:#fff}
 #panel.catalog #wx-help:hover {background:#4651c9}
 #panel.catalog #wx-help svg:first-child {width:20px;height:20px}
 #panel.catalog .wx-logo {width:56px}
-#panel.catalog select {width:fit-content;max-width:100%;min-width:158px;font-size:14px}
-#panel.catalog .wx-url {display:flex;gap:12px;align-items:center}
+#panel.catalog select {width:fit-content;max-width:100%;min-width:158px;font-size:14px;background:var(--page);border-color:var(--border);padding:8px 10px}
+#panel.catalog .wx-url {display:flex;gap:12px;align-items:center;min-width:0}
 #panel.catalog #wx-site {display:block;min-width:0;background:var(--box);padding:10px 12px;border-radius:10px;border:1px solid var(--line)}
 #panel.catalog #wx-site:focus {border-color:var(--blue)}
-#panel.catalog #wx-none {padding:70px 0;text-align:center}
+#panel.catalog #wx-none {padding:55px 0;text-align:center}
 #panel.catalog #wx-none svg {display:block;margin:0 auto 16px;width:32px;height:32px;color:var(--mute)}
-@container (width < 860px) {
-    #panel.catalog #wx-settings {grid-template-columns:224px minmax(0,1fr)}
-    #panel.catalog nav {padding:20px 9px;gap:14px}
-    #panel.catalog .wx-nav button {font-size:13px;gap:9px;min-height:36px}
-    #panel.catalog .wx-main {padding:24px 19px}
-    #panel.catalog .wx-row {gap:12px;padding:18px 0}
-    #panel.catalog .wx-themes {gap:6px}
-    #panel.catalog .wx-choices button {font-size:13px}
+#panel.catalog #wx-none button {margin-top:8px}
+#panel.catalog #resetcheck {display:flex;align-items:center;gap:8px;flex-basis:100%;flex-wrap:wrap}
+#panel.catalog #resetcheck strong {margin-right:auto}
+#panel.catalog #option-confirm {background:#ad2746;color:white}
+#panel.catalog .wx-row:has(#wx-profile-form) {background:linear-gradient(115deg,#7196ff0a,transparent 70%);margin:0 calc(-1 * var(--gutter));padding-inline:var(--gutter);border-radius:16px}
+#panel.catalog #wx-settings #wx-avatar {flex:none}
+#panel.catalog #wx-settings #wx-profile-form {max-width:560px}
+#panel.catalog #wx-settings #wx-avatars {gap:4px}
+#panel.catalog #wx-settings #wx-avatars button {width:36px;height:36px;font-size:19px}
+#panel.catalog #wx-settings #wx-avatars button:hover {background:var(--hover)}
+#panel.catalog .wx-row .switch:not([aria-checked=true]) {background:#58637d}
+#panel.catalog .wx-row .switch[aria-checked=true] {background:#486cf1}
+@container (min-width:1070px) {
+    #panel.catalog .wx-row:has(#wx-profile-form) {grid-template-columns:minmax(170px,1fr) minmax(407px,58%);gap:22px;align-items:start}
+    #panel.catalog .wx-row:has(#wx-profile-form) .wx-label {padding-top:3px}
+    #panel.catalog #wx-settings #wx-avatars {margin-top:5px}
 }
-@container (width < 675px) {
+body.large #panel.catalog .wx-label strong {font-size:17px}
+body.large #panel.catalog #content .wx-row p {font-size:15px}
+body.large #panel.catalog .wx-action,body.large #panel.catalog select {font-size:16px;min-height:42px}
+
+@container (width > 1660px) {
+    #panel.catalog nav {border-left:1px solid var(--border)}
+    #panel.catalog .wx-wrap {margin:0 0 0 3cqw}
+}
+@container (width < 965px) {
+    #panel.catalog #wx-settings {grid-template-columns:220px minmax(0,1fr)}
+    #panel.catalog nav {padding:17px 10px 12px;gap:13px}
+    #panel.catalog .wx-nav button {font-size:13px;gap:8px;padding:5px 9px;min-height:34px}
+    #panel.catalog .wx-main {padding:18px 16px 34px}
+    #panel.catalog .wx-row {gap:10px 14px}
+    #panel.catalog .wx-themes {gap:7px}
+    #panel.catalog .wx-choices button {font-size:13px;padding-inline:8px}
+    #panel.catalog .wx-choices:not(.wx-themes) button {flex:auto}
+    #panel.catalog .wx-head {min-height:85px;padding-block:14px}
+    #panel.catalog .wx-head h2 {font-size:23px}
+    #panel.catalog .wx-brand {font-size:21px}
+    #panel.catalog .wx-brand img {width:29px;height:29px}
+}
+@media (max-height:765px) {
+    #panel.catalog nav {gap:12px;padding-top:12px}
+    #panel.catalog .wx-nav {gap:9px}
+    #panel.catalog .wx-nav button {min-height:32px;padding-block:5px}
+    #panel.catalog .wx-subhead {padding-bottom:1px}
+    #panel.catalog .wx-main {padding-top:15px}
+    #panel.catalog .wx-head {min-height:76px;padding-block:13px;margin-bottom:12px}
+    #panel.catalog .wx-head h2 {font-size:23px}
+}
+@media (max-height:595px) {
+    #panel.catalog .wx-head {min-height:62px;padding-block:11px}
+    #panel.catalog .wx-eyebrow {display:none}
+    #panel.catalog .wx-brand {font-size:19px}
+    #panel.catalog .wx-brand img {width:24px;height:24px}
+    #panel.catalog .wx-filter {height:35px}
+    #panel.catalog .wx-nav-set {gap:1px}
+}
+@container (width < 735px) {
     #panel.catalog #wx-settings {display:flex;flex-direction:column}
-    #panel.catalog nav {display:grid;grid-template-columns:auto 1fr;align-items:center;flex:none;padding:10px 16px 0;gap:8px}
-    #panel.catalog .wx-brand {font-size:20px;padding:0 4px}
-    #panel.catalog .wx-brand img {width:28px;height:28px}
-    #panel.catalog .wx-nav {grid-column:1/-1;flex-direction:row;overflow:auto;padding-bottom:6px}
-    #panel.catalog .wx-nav button {min-height:34px;font-size:13px;padding:0 11px;gap:8px}
+    #panel.catalog nav {display:grid;grid-template-columns:auto minmax(145px,1fr) minmax(130px,1fr);align-items:center;flex:none;padding:10px 16px;gap:8px;border-bottom:1px solid var(--border)}
+    #panel.catalog .wx-brand {font-size:19px;padding:0 7px 0 0}
+    #panel.catalog .wx-brand img {width:25px;height:25px}
+    #panel.catalog .wx-nav {display:none}
+    #panel.catalog #wx-category-picker {display:block;height:38px;width:100%;min-width:0;font-size:13px}
+    #panel.catalog .wx-filter {height:38px}
     #panel.catalog .wx-main {padding:12px 16px 32px}
     #panel.catalog .wx-head {margin-bottom:10px}
 }
-
-/* A panoramic header keeps every page tied to the user's chosen start screen. */
-#panel.catalog .wx-wrap{max-width:900px}
-#panel.catalog .wx-main{padding:clamp(22px,3cqw,42px) clamp(22px,4cqw,82px) 50px;background:radial-gradient(ellipse at 85% -20%,#4866dd16,transparent 68%)}
-#panel.catalog .wx-head{border-radius:20px;min-height:clamp(94px,10cqw,155px);padding:20px clamp(20px,2.3cqw,34px);position:relative;overflow:hidden;background:linear-gradient(90deg,#060e32cb,transparent 85%),url(dusk.jpg) center 68% / cover;box-shadow:inset 0 0 0 1px #ffffff1a;margin:0 0 18px;color:white}
-#panel.catalog .wx-head h2{letter-spacing:-1.1px;line-height:1.13;font-weight:650;text-shadow:0 1px 8px #0003}
-#panel.catalog .wx-head h2::before{content:"WEBX  /  SETTINGS";color:#c9ddff;display:block;margin-bottom:9px;font-size:10px;font-weight:650;letter-spacing:2px}
-body[data-wall=aurora] #panel.catalog .wx-head{background:linear-gradient(125deg,#081d43,#254397,#248487)}
-body[data-wall=slate] #panel.catalog .wx-head{background:linear-gradient(125deg,#1c2130,#393c4b)}
-#panel.catalog .wx-head .btn{color:white;background:#10204655;border:1px solid #ffffff50;backdrop-filter:blur(16px)}
-#panel.catalog .wx-head .btn:hover{background:#17244788}
-#panel.catalog .wx-sheet{box-shadow:0 8px 22px #00000009;border-radius:20px}
-#panel.catalog .wx-row{padding:19px 0}
-#panel.catalog .wx-nav{gap:3px}
-#panel.catalog .wx-nav button{font-weight:450;min-height:37px;height:clamp(37px,4.4vh,45px)}
-#panel.catalog .wx-nav button[aria-current=page]{background:linear-gradient(100deg,#3e94ff30,#7764fb1f);box-shadow:inset 3px 0 #6cacff}
-#panel.catalog .wx-nav button[aria-current=page] svg{color:var(--accent)}
-#panel.catalog nav{background:linear-gradient(155deg,#5981ff0b,transparent 72%),var(--rail);gap:18px;padding-top:23px}
-#panel.catalog .wx-nav button[data-category=about]{margin-top:7px}
-#panel.catalog .wx-brand img{filter:drop-shadow(0 3px 9px #3687ff25)}
-#panel.catalog .wx-action{border-radius:12px}
-@container (max-width:850px){#panel.catalog .wx-head{min-height:95px}#panel.catalog .wx-head h2{font-size:23px}#panel.catalog .wx-row{padding:15px 0}}
-@container (max-width:675px){#panel.catalog nav{gap:8px;padding-top:10px}#panel.catalog .wx-nav button[data-category=about]{margin-top:0}}
+@container (width < 540px) {
+    #panel.catalog nav {grid-template-columns:auto minmax(130px,1fr) minmax(130px,1fr);padding:8px}
+    #panel.catalog .wx-brand {font-size:0;padding:0;gap:0}
+    #panel.catalog .wx-main {padding:9px}
+    #panel.catalog .wx-filter kbd {display:none}
+    #panel.catalog .wx-filter {padding:0 8px;gap:6px;font-size:13px}
+    #panel.catalog .wx-head {min-height:66px;padding-block:12px}
+    #panel.catalog .wx-eyebrow {display:none}
+    #panel.catalog .wx-head h2 {font-size:22px}
+    #panel.catalog .wx-themes button {padding:4px}
+    #panel.catalog .wx-walls .wx-sample {height:64px}
+}
+@container (width < 400px) {
+    #panel.catalog .wx-filter svg {display:none}
+    #panel.catalog #wx-settings #wx-avatars {display:grid;grid-template-columns:repeat(4,1fr);justify-items:center}
+    #panel.catalog .wx-choices button {padding-inline:4px}
+    #panel.catalog .wx-choices:not(.wx-themes) button svg {display:none}
+}
 

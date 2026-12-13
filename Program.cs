@@ -11,9 +11,9 @@ using Microsoft.Web.WebView2.Core;
 [assembly: AssemblyProduct("WebX")]
 [assembly: AssemblyTitle("WebX")]
 [assembly: AssemblyDescription("WebX Browser for Windows x64")]
-[assembly: AssemblyInformationalVersion("0.1")]
-[assembly: AssemblyVersion("0.1.0.0")]
-[assembly: AssemblyFileVersion("0.1.0.0")]
+[assembly: AssemblyInformationalVersion("0.2")]
+[assembly: AssemblyVersion("0.2.0.0")]
+[assembly: AssemblyFileVersion("0.2.0.0")]
 
 namespace WebX
 {
@@ -47,6 +47,8 @@ namespace WebX
             Application.SetCompatibleTextRenderingDefault(false);
             try
             {
+                string target = args.Length > 0 && Address.IsWeb(args[0]) ? args[0] : null;
+                if (args.Length == 1 && target != null && ExternalLinks.TrySend(target)) return;
                 var loader = Read("loader");
                 var folder = Path.Combine(Data, "Runtime", "1.0.4370.26");
                 Directory.CreateDirectory(folder);
@@ -61,7 +63,7 @@ namespace WebX
                         if (File.Exists(path)) File.Replace(temp, path, null); else File.Move(temp, path);
                     }
                 }
-                Run(folder, args.Length > 0 && Address.IsWeb(args[0]) ? args[0] : null);
+                Run(folder, target);
             }
             catch (Exception e) { Failure(e); }
         }

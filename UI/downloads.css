@@ -1,0 +1,68 @@
+#toolbar button[data-transfers]{position:relative}
+#toolbar button[data-transfers]::after{
+    content:attr(data-transfers);position:absolute;right:-1px;top:-1px;
+    display:grid;place-items:center;min-width:15px;height:15px;padding-inline:2px;
+    font-size:10px;font-weight:650;background:var(--signal);color:var(--base);
+    border-radius:10px;box-shadow:0 0 0 1px var(--base);
+}
+#downloads-view{font-size:13px}
+#downloads-view .dl-toolbar,#downloads-view .dl-section-heading,#downloads-view .dl-main,
+#downloads-view .dl-actions{display:flex;align-items:center}
+#downloads-view .dl-toolbar{gap:7px}
+#downloads-view .dl-toolbar button{background:var(--wash);color:var(--accent);gap:8px;min-height:35px;font-weight:550}
+#downloads-view .dl-toolbar button:first-child{flex:1}
+#dl-settings{width:38px}
+#downloads-view .dl-toolbar button:hover{background:color-mix(in srgb,var(--accent) 22%,var(--panel-bg))}
+#downloads-view .dl-section-heading{justify-content:space-between;margin:14px 0 2px}
+#downloads-view .dl-section-heading h3{margin-block:0}
+#downloads-view #dl-clear{padding:6px 8px;color:var(--accent);font-size:12px}
+#downloads-view article{padding:10px 6px 12px;border-bottom:1px solid var(--line)}
+#downloads-view article:last-child{border-bottom:0}
+#downloads-view .dl-main{gap:8px}
+#downloads-view .dl-main>span{color:var(--mute)}
+#downloads-view [data-status=running] .dl-main>span{color:var(--accent)}
+#downloads-view [data-status=done] .dl-main>span{color:var(--signal)}
+#downloads-view .dl-label{flex:1;min-width:0}
+#downloads-view .dl-label>*{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;user-select:text}
+#downloads-view .dl-label b{display:flex;font-weight:550}
+#downloads-view .dl-label bdi{overflow:hidden;text-overflow:ellipsis}
+#downloads-view .dl-label b span{flex:none}
+#downloads-view .dl-label small{color:var(--mute);font-size:12px;margin-top:2px}
+#downloads-view .dl-label small:empty{display:none}
+#downloads-view .dl-actions button{font-size:12px;min-width:28px;height:29px;color:var(--mute)}
+#downloads-view .dl-actions button:is([data-download=pause],[data-download=resume]){color:var(--accent);padding-inline:7px}
+#downloads-view button svg{width:16px;height:16px}
+#downloads-view .dl-actions button:hover{color:var(--ink)}
+#downloads-view progress{display:block;width:100%;height:5px;appearance:none;border:0;margin:10px 0 7px}
+#downloads-view progress::-webkit-progress-bar{background:var(--hover);border-radius:5px;overflow:hidden}
+#downloads-view progress::-webkit-progress-value{background:var(--accent);border-radius:5px}
+#downloads-view [data-status=paused] progress::-webkit-progress-value{background:var(--mute)}
+#downloads-view progress:indeterminate{appearance:auto;accent-color:var(--accent)}
+#downloads-view .dl-info{color:var(--mute);font-variant-numeric:tabular-nums;font-size:12px;line-height:1.6;margin-top:5px;overflow-wrap:anywhere}
+#downloads-view [data-status=failed] .dl-info,#downloads-view [data-status=retry] .dl-info{color:var(--ink)}
+#downloads-view .dl-private{padding-top:6px}
+body.large #downloads-view{font-size:15px}
+body.large #downloads-view :is(.dl-actions button,.dl-info){font-size:13px}
+
+#dl-batch{margin:10px 0 2px}
+#dl-batch summary,#dl-limit-row{display:flex;align-items:center;gap:9px;padding:8px}
+#dl-batch summary{cursor:pointer;list-style:none;font-weight:550;border-radius:8px}
+#dl-batch summary:hover{background:var(--hover)}
+#dl-batch summary svg{width:17px;height:17px;color:var(--accent)}
+#dl-batch summary svg:last-child{margin-left:auto}
+#dl-batch[open] summary svg:last-child{transform:rotate(180deg)}
+#dl-links{display:block;width:100%;user-select:text;background:var(--inset);color:var(--ink);font:13px/1.5 "Segoe UI",sans-serif;padding:10px;resize:vertical;min-height:72px;max-height:36vh;border-radius:10px;border:1px solid var(--line);margin:5px 0}
+#dl-links:focus{outline:2px solid var(--accent);outline-offset:-1px}
+#dl-review{margin:6px 4px 9px;color:var(--mute);font-size:12px;line-height:1.4}
+#downloads-view #dl-enqueue{padding:8px}
+#downloads-view #dl-limit-row{justify-content:space-between;padding-block:5px 9px}
+#downloads-view #dl-limit-row label{color:var(--ink);margin:0}
+#downloads-view #dl-limit{width:66px;padding:5px 8px;font-size:13px}
+#dl-control{padding:7px 0 2px;border-top:1px solid var(--line)}
+.dl-bulk{display:flex;align-items:stretch;gap:5px}
+#downloads-view .dl-bulk button{flex:1 1 auto;padding:8px 4px;border-radius:8px;background:var(--hover);font-size:12px;font-weight:550}
+#downloads-view .dl-bulk button:first-child{background:var(--wash);color:var(--accent)}
+#downloads-view .dl-bulk button:enabled:hover{background:color-mix(in srgb,var(--accent) 19%,var(--panel-bg))}
+#dl-confirm{font-size:13px;padding:10px 2px}
+#dl-confirm .dl-bulk{margin-top:8px}
+#dl-stop{color:#f7f8fc;background:#ae294a!important}

@@ -1,0 +1,38 @@
+/* Site controls share the same native profile-backed choices in both views. */
+#panel .wx-perm {min-width:0;overflow-wrap:anywhere}
+#panel .perm-toolbar {display:flex;align-items:center;gap:10px;padding:5px 7px 5px 13px;border:1px solid var(--line);border-radius:12px;background:var(--box)}
+#panel .perm-toolbar>svg {color:var(--accent);width:17px}
+#panel .perm-toolbar input {min-width:0;height:32px;padding:0 4px}
+#panel .perm-toolbar:focus-within {border-color:var(--accent)}
+#panel .perm-site {padding:11px 6px 11px 12px}
+#panel .perm-site div {flex:1;min-width:0}
+#panel .perm-site b,#panel .perm-origin b {user-select:text;unicode-bidi:isolate;font-size:14px;font-weight:600;line-height:1.5}
+#panel .wx-perm small {display:block;color:var(--mute);font-size:12px;padding-top:4px}
+#panel #content .wx-perm p {color:var(--mute);margin:10px 3px;font-size:12px;line-height:1.5}
+#panel #content .wx-perm .perm-note {color:var(--accent)}
+#panel #content .perm-note:empty {display:none}
+#panel #content .wx-perm .perm-choice {display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid var(--line);color:var(--ink);margin:0;padding:9px 2px;font-size:13px;min-height:50px}
+#panel #content .wx-perm .perm-choice select {flex:none;min-width:0;width:100px;max-width:50%;border-radius:9px;padding:7px 9px;font-size:13px;cursor:pointer;background-color:var(--box)}
+#panel #content .wx-perm .perm-choice select[data-state="1"] {color:var(--signal)}
+#panel .perm-choice option {color:var(--ink);background:var(--box)}
+#panel .wx-perm summary {cursor:pointer;color:var(--accent);padding:12px 3px;border-radius:6px;font-size:13px;font-weight:550}
+#panel .wx-perm summary:hover {background:var(--hover)}
+#panel .wx-perm :is(select,summary):focus-visible {outline:2px solid var(--accent);outline-offset:1px}
+#panel .wx-perm .secondary {font-size:13px;gap:8px}
+#panel #wx-perm-all svg {width:15px;color:var(--accent)}
+#panel .wx-perm .perm-confirm {padding:13px 15px;background:var(--wash);border-radius:11px;margin:7px 0;line-height:1.5;font-size:13px}
+#panel .wx-perm .perm-confirm [dir=ltr] {color:var(--mute);unicode-bidi:isolate}
+#panel .wx-perm .perm-actions {display:flex;gap:8px;justify-content:flex-end;padding-top:12px}
+#panel .wx-perm .perm-actions button {padding:6px 13px;border:1px solid var(--line);font-size:13px}
+#panel .wx-perm .perm-actions .perm-apply {background:#475be6;color:white}
+#panel .perm-origin {border-top:1px solid var(--line)}
+#panel .perm-origin summary {color:var(--ink);padding:16px 7px}
+#panel .perm-origin summary::marker {color:var(--accent)}
+#panel .perm-origin small {padding-inline-start:18px;font-weight:400}
+#panel .perm-edit {max-width:670px;padding:0 4px 14px 22px}
+#panel .perm-edit .secondary {width:auto;padding-inline:16px}
+#panel .perm-origin[open] summary b {color:var(--accent)}
+#panel #content .wx-perm .perm-empty {text-align:center;padding:24px;background:var(--box);border-radius:12px;font-size:14px}
+body.large #panel #content .wx-perm .perm-choice {font-size:15px}
+body.large #panel #content .wx-perm .perm-choice select {font-size:15px;width:112px}
+
