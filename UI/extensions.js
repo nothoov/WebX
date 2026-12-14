@@ -80,7 +80,7 @@ function drawExtensionMenu(){
             ${!e.popup?'<small>'+(e.options?'Options':'Manage')+'</small>':''}</button>${pinControl(e)}</div>`).join(''):
             '<p>No enabled extensions. Visit the store to add one.</p>')+
         '<hr>'+item('ExternalLink','Chrome Web Store','id="open-store"')+
-        item('Settings','Manage extensions','id="manage-addons"');
+        item('Settings','Manage extensions','id="manage-addons"',list.some(e=>e.reviewVersion)?'Review updates':'');
     for(const b of box.querySelectorAll('[data-extension-id]')){
         b.onclick=()=>launchExtension(list.find(e=>e.id===b.dataset.extensionId),$('extension-menu'));
     }
@@ -92,6 +92,7 @@ function drawExtensionMenu(){
 function storeProgress(id){
     storeBusy=id;
     updateStoreButton();
+    refreshExtensionUpdates();
 }
 function updateStoreButton(){
     const b=$('store-install');
@@ -115,6 +116,11 @@ function syncExtensionBar(changed){
 function updateExtensionList(items,action){
     if(active.hidden)return;
     extensionList=items;
+    const menu=$('extension-menu'),review=items.filter(e=>e.enabled&&e.reviewVersion).length;
+    menu.title=review?'Extensions · '+review+(review===1?' update':' updates')+' awaiting review':'Extensions';
+    menu.setAttribute('aria-label',menu.title);
+    menu.setAttribute('data-reviews',review>9?'9+':String(review));
+    menu.classList?.toggle('review-pending',review>0);
     drawPinnedExtensions();
     updateStoreButton();
     if(pane==='addons')drawExtensionMenu();

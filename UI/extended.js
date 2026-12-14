@@ -2,7 +2,7 @@
 'use strict';
 const initialPrefs={wall:'dusk',memory:0,side:false,light:false,clock:true,quick:true,engine:'Google',startup:'new',fullurl:false,
     strictDefault:false,saveHistory:true,videoResume:true,language:'',autofill:false,passwords:false,ask:false,folder:'',pageZoom:100,
-    large:false,compact:false,collapsed:false,motion:false,blank:false,autoUpdates:true,bookmarkBar:false,profileName:'',profileIcon:'🌎'};
+    large:false,compact:false,collapsed:false,motion:false,blank:false,autoUpdates:true,extensionUpdates:true,bookmarkBar:false,profileName:'',profileIcon:'🌎'};
 const settingPaths={home:'',look:'appearance',defaults:'defaultbrowser',guard:'guard',privacy:'privacy',search:'search',extensions:'extensions',
     permissions:'permissions',autofill:'autofill',language:'languages',files:'downloads',access:'accessibility',system:'system',reset:'reset',about:'help'};
 const sections=new Map();
@@ -78,7 +78,8 @@ function updatePreferences(){
     $('brand').title=prefs.profileName?`${prefs.profileIcon} ${prefs.profileName} · WebX menu`:'WebX menu';
     const {autofill,passwords,ask,strictDefault,language,pageZoom,folder}=prefs;
     send('prefs',{prefs:{autofill,passwords,ask,strictDefault,language,pageZoom:+pageZoom,folder,
-        noHistory:!prefs.saveHistory,noVideoResume:!prefs.videoResume,profile:prefs.profileName?`${prefs.profileIcon} ${prefs.profileName}`:''}});
+        noHistory:!prefs.saveHistory,noVideoResume:!prefs.videoResume,noExtensionUpdates:!prefs.extensionUpdates,
+        profile:prefs.profileName?`${prefs.profileIcon} ${prefs.profileName}`:''}});
 }
 const settingRow=(name,desc,control)=>`<div class="wx-row"><div class="wx-label"><strong>${name}</strong><p>${desc}</p></div>${control}</div>`;
 const act=(id,label)=>`<button class="wx-action" id="option-${id}">${label}</button>`;
@@ -110,11 +111,18 @@ function extendedMarkup(key){
                 <button id="option-zip" class="wx-action">${icon('Plus')}Install ZIP</button>
                 <button id="option-add" class="wx-action">${icon('FolderOpen')}Load unpacked</button></div>
             <p id="addon-status" role="status" hidden></p></div>
+            <div class="wx-row" data-match="extension updates automatically check permissions">
+                <div class="wx-label"><strong>Update store extensions automatically</strong>
+                    <p>WebX checks enabled store extensions every six hours. Changes to permissions or site access need your approval.</p>
+                    <p role="status" id="extension-update-status"></p></div>
+                <button id="extension-check" class="wx-action">Check now</button>
+                ${switchPref('extensionUpdates','Update store extensions automatically')}
+            </div>
             <div class="wx-row wx-stack" data-match="installed extensions options disable remove">
                 <div class="wx-label"><strong>Installed in regular tabs</strong></div>
                 <div id="addons"><p>Open Extensions to view your list.</p></div></div>
             <div class="wx-row"><div class="wx-label"><strong>Compatibility</strong>
-                <p>WebX supports public Manifest V3 packages. Reload pages after installing. Keep unpacked folders in place. Toolbar icons open declared popups or options. Actions that need the current tab or a Chrome toolbar click may fail.</p></div></div>`;
+                <p>Open a toolbar popup on the page you want to use. WebX directs supported actions to that tab. Some extensions need a native Chrome toolbar click. Update ZIPs and unpacked folders manually.</p></div></div>`;
         case 'autofill':return settingRow('WebX passwords','Add or edit logins and choose which accounts sign in automatically. Use the key in the address bar to fill a saved login.',act('logins','Manage passwords'))+
             settingRow('Import passwords','Choose a CSV exported from your password manager. WebX previews the count before importing. Delete the unencrypted CSV afterward.',act('import-logins','Import CSV'))+
             settingRow('Offer to save passwords','Let WebView2 save new logins in regular tabs. These are stored separately from WebX passwords.',switchPref('passwords','Offer to save passwords'))+
@@ -147,7 +155,7 @@ function extensionAction(field,value){
     const note=$('addon-status');
     note.hidden=false;
     note.textContent=field==='zip'||field==='add'?'Waiting for extension…':'Updating extensions…';
-    for(const button of document.querySelectorAll('#wx-extensions-group .wx-sheet button'))button.disabled=true;
+    for(const button of document.querySelectorAll('#addons button,#option-zip,#option-add,#option-store'))button.disabled=true;
     send('extensions',{field,value});
 }
 function renderExtensions({items,status,action}){
@@ -160,6 +168,7 @@ function renderExtensions({items,status,action}){
     $('addons').innerHTML=items.length?items.map(e=>`<div class="addon" data-eid="${esc(e.id)}">
         ${extensionIcon(e)}
         <div class="wx-label"><strong dir="auto">${esc(e.name)}</strong><p>${[e.enabled?'Enabled':'Disabled',e.store?'Chrome Web Store':'',e.version].filter(Boolean).map(esc).join(' · ')}</p></div>
+        ${e.enabled&&e.reviewVersion?`<button class="wx-action wx-primary" data-review="${esc(e.id)}">Review ${esc(e.reviewVersion)}</button>`:''}
         ${e.enabled?pinControl(e):''}
         ${e.enabled&&e.popup?'<button class="wx-action" data-ext="popup">Open</button>':''}
         ${e.enabled&&e.options?'<button class="wx-action" data-ext="options">Options</button>':''}
@@ -167,6 +176,7 @@ function renderExtensions({items,status,action}){
         <button class="btn" title="Remove" aria-label="Remove ${esc(e.name)}" data-ext="remove">${icon('Trash2')}</button></div>`).join(''):'<p>No extensions installed.</p>';
     $('addons').querySelectorAll('[data-ext]').forEach(el=>el.onclick=()=>extensionAction(el.dataset.ext,el.closest('.addon').dataset.eid));
     bindPinControls($('addons'));
+    refreshExtensionUpdates();
 }
 function bindExtendedSettings(){
     send('defaultStatus');
@@ -175,6 +185,7 @@ function bindExtendedSettings(){
     $('option-store').onclick=openExtensionStore;
     $('option-add').onclick=()=>extensionAction('add');
     $('option-zip').onclick=()=>extensionAction('zip');
+    bindExtensionUpdates();
     if(active.hidden||!state.extensionsReady)getExtensions();
     $('option-logins').onclick=()=>send('logins',{field:'manage',light:prefs.light,id:active.id});
     $('option-import-logins').onclick=()=>send('logins',{field:'import',light:prefs.light,id:active.id});

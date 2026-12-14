@@ -20,6 +20,9 @@ namespace WebX
             public string archive { get; set; }
             public string icon { get; set; }
             public string version { get; set; }
+            public string worker { get; set; }
+            public bool contextReady { get; set; }
+            public string reviewVersion { get; set; }
             public bool store { get; set; }
         }
         internal string Folder, Manifest, Name;
@@ -256,7 +259,14 @@ namespace WebX
             else
             {
                 Directory.CreateDirectory(root);
-                File.WriteAllText(path,new JavaScriptSerializer().Serialize(pages));
+                string temp=Path.Combine(root,Guid.NewGuid().ToString("N")+".tmp");
+                try
+                {
+                    File.WriteAllText(temp,new JavaScriptSerializer().Serialize(pages));
+                    if(File.Exists(path))File.Replace(temp,path,null);
+                    else File.Move(temp,path);
+                }
+                finally { if(File.Exists(temp))File.Delete(temp); }
             }
             if (pages==null || previous.archive!=pages.archive) DeleteCopy(root,previous);
         }

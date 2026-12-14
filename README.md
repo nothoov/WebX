@@ -18,7 +18,7 @@
 
 ## Get started
 
-This source tree builds **WebX 0.2.8**. [Download the Windows x64 ZIP](https://github.com/nothoov/WebX/releases/download/v0.2.8/WebX-v0.2.8-Windows-x64.zip) or [get the source](https://github.com/nothoov/WebX/releases/download/v0.2.8/WebX-v0.2.8-Source.zip).
+This source tree builds **WebX 0.2.9**. [Download the Windows x64 ZIP](https://github.com/nothoov/WebX/releases/download/v0.2.9/WebX-v0.2.9-Windows-x64.zip) or [get the source](https://github.com/nothoov/WebX/releases/download/v0.2.9/WebX-v0.2.9-Source.zip).
 
 1. Use the **Windows x64** ZIP to run WebX, or build from this source folder using the steps below.
 2. Extract the entire ZIP and keep the `Licenses` folder with `WebX.exe`.
@@ -60,9 +60,11 @@ WebX merges web bookmarks by URL. It checks for changes after edits and about on
 
 New extensions are pinned by default. Click an icon to open its popup, options or management page. The puzzle piece lists all enabled extensions, including icons that don’t fit in the toolbar. Use the pin beside an extension to hide or restore its icon. An initial appears when no suitable icon is available.
 
-For updates, revisit the listing and choose **Reinstall**. WebX keeps a local copy and does not automatically update extensions. **Manage extensions** (`webx://settings/extensions`) lets you disable or remove extensions, install a developer ZIP or load an unpacked folder containing `manifest.json`. Keep unpacked folders in place. Reload an older unpacked extension from the original folder to pick up its controls and icon.
+**Use the current tab.** Open a website in a regular tab and click the extension icon. WebX directs supported tab queries from the popup and its background worker to that tab, even when another tab has the same URL. Extensions keep their existing permissions. WebX uses [WebView2’s extension API](https://learn.microsoft.com/en-us/microsoft-edge/webview2/reference/win32/icorewebview2profile7). Extensions that rely on a native Chrome toolbar click, a temporary [activeTab grant](https://developer.chrome.com/docs/extensions/develop/concepts/activeTab) or live badges may behave differently. Extensions stay off in private tabs.
 
-WebX uses [WebView2’s extension API](https://learn.microsoft.com/en-us/microsoft-edge/webview2/reference/win32/icorewebview2profile7). Extensions only run in regular tabs. WebX hosts popups in a separate window. Some extensions see the popup itself as the active tab. Native Chrome click events, active-tab grants from the toolbar and live badges are unavailable. If the store cannot supply a compatible signed package, look for a ZIP from the developer.
+**Updates.** WebX checks enabled Chrome Web Store extensions about every six hours while a regular window is open. Checks send the extension ID, version and browser version to Google. WebX verifies package signatures and IDs, and asks you to review new access or changes to extension capabilities. Open **Settings → Extensions** (`webx://settings/extensions`) to review changes, check now or switch off automatic updates. Reload open pages after an update.
+
+For compatible store and ZIP extensions, WebX adds a small loader to its local copy so the worker can find the tab while the popup is open. The first update check can fetch an existing store extension again to add this support. To update a ZIP, install it again from its developer. Unpacked folders stay untouched and only get popup routing. Update those files yourself and keep the folder in place.
 
 ### Resume tabs and videos
 
@@ -210,8 +212,10 @@ For additional tests on Windows, run these commands after the build. They reuse 
 .\Tests\Zoom.ps1
 .\Tests\Audio.ps1
 .\Tests\Extensions.ps1
+.\Tests\ExtensionTarget.ps1
 node Tests/BookmarkUI.cjs
 node Tests/ExtensionUI.cjs
+node Tests/ExtensionUpdatesUI.cjs
 ```
 
 The sign-in tests use generated logins and a local page. Video tests close and reopen a separate test profile with a generated clip. Use `.\Tests\Audio.ps1 -MiniPlayer` for picture-in-picture. After installing the optional media tools, `.\Tests\NativeDownloads.ps1 -Media` converts a generated clip over loopback. With Node.js 24 installed, run `node Tests/Session.js` for tab restoration, `node Tests/AddressMatches.cjs` for address suggestions and `node Rules/Guard/rebuild.cjs --verify` to verify the bundled lists.

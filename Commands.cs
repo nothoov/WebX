@@ -85,6 +85,7 @@ namespace WebX
                     case "pin":
                         Process.Start(new ProcessStartInfo("explorer.exe", "/select,\""+Application.ExecutablePath+"\"") { UseShellExecute=true });
                         break;
+                    case "extensionUpdates": CheckExtensionUpdates(c.field,c.value); break;
                     case "extensions":
                         if(extensionsReady)Extensions(c.field,c.value,c.id,c.x,c.y);
                         else Notify("Reopen all WebX windows to manage extensions");

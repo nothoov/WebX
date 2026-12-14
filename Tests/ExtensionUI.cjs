@@ -14,6 +14,7 @@ function node(){
 for(const name of ['pinned-addons','store-install','extension-menu'])nodes[name]=node();
 const id='a'.repeat(32), ext={id,name:'Example',enabled:true,popup:true,icon:'iVBORw0KGgo='};
 const env=vm.createContext({
+    refreshExtensionUpdates() {},
     window:{addEventListener:(event,handler)=>{listeners[event]=handler}},document:{createElement:node},
     active:{id:12,hidden:false},state:{extensionsReady:true,storeId:null},pane:'',devicePixelRatio:1.5,
     $:id=>nodes[id],read:(key,fallback)=>storage.get(key)??fallback,
@@ -65,6 +66,9 @@ assert.equal(commands.pop().field,'options');
 env.updateExtensionList([{...ext,popup:false}],'list');
 bar.children[0].onclick();
 assert.equal(commands.pop().url,'webx://settings/extensions');
+env.updateExtensionList([{...ext,reviewVersion:'2.0'}],'list');
+assert.match(nodes['extension-menu'].title,/1 update awaiting review/);
 env.updateExtensionList([],'remove');
+assert.equal(nodes['extension-menu'].title,'Extensions');
 assert.ok(bar.hidden);
 console.log('Passed extension store, pinning, privacy and toolbar action checks.');

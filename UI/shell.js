@@ -65,6 +65,7 @@ function changePreferences(changes){
     const next={...prefs,...changes};
     if(!save('preferences',next))return false;
     Object.assign(prefs,changes);
+    if('extensionUpdates' in changes)extensionUpdatePreference();
     chromePrefs();
     if('memory' in changes)send('memory',{index:prefs.memory});
     if(pane==='custom'||pane==='tools'||pane==='memory'){
@@ -568,6 +569,7 @@ window.chrome.webview.addEventListener('message',({data:m})=>{
             break;
         case 'extensions':renderExtensions(m);break;
         case 'extensionProgress':storeProgress(m.id);break;
+        case 'extensionCheck':extensionCheckResult(m);break;
         case 'bookmarkSync':receiveBookmarkSync(m);break;
         case 'folder':change('folder',m.path);if($('foldername'))$('foldername').textContent=m.path;break;
         case 'edit':editText(m.action,m.text);break;

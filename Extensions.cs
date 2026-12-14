@@ -42,6 +42,7 @@ namespace WebX
 
         async void Extensions(string action, string id,int tabId,int anchorX,int anchorY)
         {
+            var clickedView = action=="popup" && RegularWindow() && tabId==active.Id ? active.Core : null;
             if (action=="cancelStore")
             {
                 if(storeRequest!=null)storeRequest.Cancel();
@@ -114,7 +115,8 @@ namespace WebX
                         {
                             var pages = ExtensionPackage.Read(ExtensionRoot,id);
                             string url = ExtensionPackage.PageUrl(id,action=="popup" ? pages.popup : pages.options);
-                            if (extension.IsEnabled && url != null) ShowExtension(extension.Name,id,url,action=="popup",anchorX,anchorY);
+                            if (action=="popup" && tabId!=0 && (active.Id!=tabId || active.Core!=clickedView)) return;
+                            if (extension.IsEnabled && url != null) ShowExtension(extension.Name,id,url,action=="popup",anchorX,anchorY,clickedView);
                             else status = "This extension page is unavailable.";
                         }
                         else if (action == "remove")
@@ -126,14 +128,17 @@ namespace WebX
                                 MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.Yes &&
                                 RegularWindow())
                             {
-                                await extension.RemoveAsync();
-                                ExtensionPackage.Remember(ExtensionRoot,id,null);
+                                using(var change=ExtensionChange())
+                                {
+                                    await extension.RemoveAsync();
+                                    ExtensionPackage.Remember(ExtensionRoot,id,null);
+                                }
                                 status = "Removed. Reload open pages to clear its changes.";
                             }
                         }
                         else
                         {
-                            await extension.EnableAsync(action == "enable");
+                            using(var change=ExtensionChange()) await extension.EnableAsync(action == "enable");
                             status = "Reload open pages to apply this change.";
                         }
                     }
@@ -166,7 +171,7 @@ namespace WebX
                             iconBudget-=icon.Length;
                         }
                         return new { id = x.Id, name = ExtensionText(x.Name), enabled = x.IsEnabled,
-                            icon, pages.version, pages.store,
+                            icon, pages.version, pages.store, pages.reviewVersion,
                             popup = ExtensionPackage.PageUrl(x.Id,pages.popup) != null,
                             options = ExtensionPackage.PageUrl(x.Id,pages.options) != null };
                     })
@@ -197,7 +202,7 @@ namespace WebX
 
         // An extension page has its own controller in the regular profile.
         // It must never inherit the WebX interface's host bridge.
-        async void ShowExtension(string name,string id,string url,bool popup,int x,int y)
+        async void ShowExtension(string name,string id,string url,bool popup,int x,int y,CoreWebView2 clickedView)
         {
             var page = new Form {
                 Text="WebX extension · "+ExtensionText(name), Icon=Icon,
@@ -234,6 +239,12 @@ namespace WebX
                 core.Settings.IsWebMessageEnabled=false;
                 core.Settings.IsPasswordAutosaveEnabled=false;
                 core.Settings.IsGeneralAutofillEnabled=false;
+                if(popup && clickedView!=null)
+                {
+                    await ExtensionTarget.Bind(clickedView,core,id);
+                    if(page.IsDisposed)return;
+                    if(!RegularWindow() || active.Core!=clickedView){page.Close();return;}
+                }
                 core.NavigationStarting+=(s,e)=>e.Cancel=!e.Uri.StartsWith("chrome-extension://"+id+"/",StringComparison.Ordinal);
                 core.NewWindowRequested+=(s,e)=>e.Handled=true;
                 core.DownloadStarting+=(s,e)=>e.Cancel=true;
@@ -340,25 +351,30 @@ namespace WebX
                     !RegularWindow() || (storeId!=null && !OnStoreListing(storeId,tabId))) return "";
                 if (File.ReadAllText(Path.Combine(package.Folder,"manifest.json")) != package.Manifest)
                     return "The extension manifest changed. Select the folder again to review it.";
-                CoreWebView2BrowserExtension added;
-                try { added = await profile.AddBrowserExtensionAsync(package.Folder); }
-                catch (UnauthorizedAccessException)
+                ExtensionTarget.Prepare(package);
+                package.Links.contextReady=true;
+                using(var change=ExtensionChange())
                 {
-                    return "WebView2 rejected a reserved file or folder name. Try the developer’s release ZIP without store metadata.";
+                    CoreWebView2BrowserExtension added;
+                    try { added = await profile.AddBrowserExtensionAsync(package.Folder); }
+                    catch (UnauthorizedAccessException)
+                    {
+                        return "WebView2 rejected a reserved file or folder name. Try the developer’s release ZIP without store metadata.";
+                    }
+                    catch (FileNotFoundException)
+                    {
+                        return "WebView2 couldn’t read a valid manifest.json. Check that this is a built extension.";
+                    }
+                    if(storeId!=null && added.Id!=storeId)
+                    {
+                        await added.RemoveAsync();
+                        return "WebView2 returned a different extension ID. WebX removed the extension.";
+                    }
+                    installed = true;
+                    try { ExtensionPackage.Remember(ExtensionRoot,added.Id,package.Links); }
+                    catch (Exception) { return "Extension added, but WebX couldn’t save its controls. Check local storage."; }
+                    return "Extension added. Reload open pages to apply it.";
                 }
-                catch (FileNotFoundException)
-                {
-                    return "WebView2 couldn’t read a valid manifest.json. Check that this is a built extension.";
-                }
-                if(storeId!=null && added.Id!=storeId)
-                {
-                    await added.RemoveAsync();
-                    return "WebView2 returned a different extension ID. WebX removed the extension.";
-                }
-                installed = true;
-                try { ExtensionPackage.Remember(ExtensionRoot,added.Id,package.Links); }
-                catch (Exception) { return "Extension added, but WebX couldn’t save its controls. Check local storage."; }
-                return "Extension added. Reload open pages to apply it.";
             }
             finally
             {
@@ -366,26 +382,27 @@ namespace WebX
             }
         }
 
-        bool TrustExtension(string details, bool zip, bool store)
+        bool TrustExtension(string details, bool zip, bool store, bool update=false)
         {
             using (var dialog = new Form {
-                Text = "Trust this extension?", Icon = Icon, ShowInTaskbar = false,
+                Text = update ? "Review extension update" : "Trust this extension?", Icon = Icon, ShowInTaskbar = false,
                 FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false,
                 StartPosition = FormStartPosition.CenterParent, ClientSize = new Size(520, 435),
                 Font = SystemFonts.MessageBoxFont, AutoScaleDimensions = new SizeF(96, 96), AutoScaleMode = AutoScaleMode.Dpi
             })
             {
                 var warning = new Label { Left = 18, Top = 16, Width = 484, Height = 78, UseMnemonic = false,
-                    Text = "Only add extensions from a source you trust. This extension will start immediately " +
+                    Text = update ? "This update changes permissions or extension capabilities. Review the requested access below. Cancel to keep the installed version." :
+                        "Only add extensions from a source you trust. This extension will start immediately " +
                         "and may read or change your browsing data. Review the requested permissions below. " +
                         "A matching extension ID replaces the installed copy." };
                 var info = new TextBox { Left = 18, Top = 94, Width = 484, Height = 245, Multiline = true,
                     ReadOnly = true, ScrollBars = ScrollBars.Vertical, Text = details, BackColor = SystemColors.Window };
                 var note = new Label { Left = 18, Top = 351, Width = 484, Height = 30,
-                    Text = store ? "Verified store package. Revisit the listing to install updates." :
+                    Text = store ? "Signed store package. WebX adapts compatible popups and workers for the selected tab." :
                         zip ? "WebX keeps a local copy. You can move the ZIP after installing." :
                         "Keep the extension folder in place. WebX loads it directly." };
-                var accept = new Button { Text = "Trust and add", DialogResult = DialogResult.Yes,
+                var accept = new Button { Text = update ? "Update" : "Trust and add", DialogResult = DialogResult.Yes,
                     Left = 272, Top = 386, Width = 120, Height = 32 };
                 var cancel = new Button { Text = "Cancel", DialogResult = DialogResult.Cancel,
                     Left = 402, Top = 386, Width = 100, Height = 32 };

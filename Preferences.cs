@@ -17,6 +17,7 @@ namespace WebX
             public bool strictDefault {get;set;}
             public bool noHistory {get;set;}
             public bool noVideoResume {get;set;}
+            public bool noExtensionUpdates {get;set;}
             public string language {get;set;}
             public string profile {get;set;}
             public int pageZoom {get;set;}

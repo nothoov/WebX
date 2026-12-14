@@ -363,6 +363,9 @@ body:not(.light) #toolbar{background:#1a1e2b}
 #store-install{height:31px;padding:0 12px;margin-right:3px;font-weight:600;font-size:13px;background:var(--accent);color:var(--strip)}
 #store-install:hover{filter:brightness(1.12)}
 #pinned-addons{display:flex;align-items:center;gap:1px}
+#extension-menu.review-pending{position:relative}
+#extension-menu.review-pending::after{content:attr(data-reviews);position:absolute;top:0;right:0;min-width:13px;padding:0 2px;background:var(--accent);color:var(--strip);font:700 10px/14px "Segoe UI",sans-serif;border-radius:4px;outline:1px solid var(--base)}
+#panel.catalog #content #extension-update-status{color:var(--blue)}
 .extension-icon{display:inline-grid;place-items:center;width:19px;height:19px;flex:none;object-fit:contain;font-size:13px;font-weight:650}
 span.extension-icon{background:var(--wash);color:var(--accent);border:1px solid var(--line);border-radius:5px}
 #panel .extension-pin[aria-pressed=true]{color:var(--accent);background:var(--wash)}

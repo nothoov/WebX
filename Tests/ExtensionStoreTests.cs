@@ -43,6 +43,31 @@ namespace WebX
             }) Check(!ExtensionStore.PackageHost(new Uri(url,UriKind.RelativeOrAbsolute)),"invalid redirect "+url);
         }
 
+        static void Queries()
+        {
+            const string runtime="158.0.4370.61";
+            string prefix="https://clients2.google.com/service/update2/crx?response=redirect&prodversion="+runtime+
+                "&acceptformat=crx3&x=id%3D"+Id;
+            Check(ExtensionStore.PackageUri(Id,runtime,null).AbsoluteUri==prefix+"%26installsource%3Dondemand%26uc",
+                "interactive install");
+            Check(ExtensionStore.PackageUri(Id,runtime+" beta","4.10.3.2").AbsoluteUri==prefix+"%26v%3D4.10.3.2%26uc",
+                "version-aware update check");
+            foreach(var v in new[]{"", "0", "1.02", "1.2.3.4.5", "65536", "1&uc", "1.0.0%26uc"})
+            {
+                bool rejected=false;
+                try { ExtensionStore.PackageUri(Id,runtime,v); }
+                catch(InvalidDataException) { rejected=true; }
+                Check(rejected,"invalid update version "+v);
+            }
+            foreach(var pair in new[]{new[]{Id+"&uc",runtime},new[]{Id,runtime+"&uc"},new[]{Id,null},new[]{null,runtime}})
+            {
+                bool rejected=false;
+                try { ExtensionStore.PackageUri(pair[0],pair[1],"1"); }
+                catch(InvalidDataException) { rejected=true; }
+                Check(rejected,"invalid extension ID or runtime");
+            }
+        }
+
         static void Fixture(string path, string manifest)
         {
             if (File.Exists(path)) File.Delete(path);
@@ -112,6 +137,7 @@ namespace WebX
         static void Main()
         {
             Addresses();
+            Queries();
             string temp = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(),"WebX-Store-"+Guid.NewGuid().ToString("N"))).FullName;
             try { Prepare(temp); }
             finally { Directory.Delete(temp,true); }
