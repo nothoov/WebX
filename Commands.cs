@@ -69,6 +69,7 @@ namespace WebX
                 {
                     case "prefs": SetPreferences(c.prefs); ConfigureRecovery(); RestoreDownloadQueue(); break;
                     case "recovery": RecoveryCommand(c.field); break;
+                    case "logins": if (t==active) LoginCommand(t,c.field,c.light); break;
                     case "library": LibraryCommand(c); break;
                     case "permissions": await ManagePermissions(t,c); break;
                     case "webxUpdate": WebXUpdate(c.field); break;
@@ -95,13 +96,7 @@ namespace WebX
                         break;
                     case "option": Option(t,c.field,c.index); break;
                     case "restore":
-                        if (active.Url!="" || privateWindow || c.links == null || tabs.Count!=1) break;
-                        var urls = c.links.Where(Address.IsWeb).Take(24).ToArray();
-                        if (urls.Length>0) Go(active,urls[0]);
-                        // Keep background pages dormant until the first time they are selected.
-                        foreach (var link in urls.Skip(1))
-                            tabs.Add(new Tab {Id=++sequence, Url=link, Title=Protection.Host(link), Deferred=true});
-                        Render();
+                        SelectTab(PrepareSession(c.links,c.index));
                         break;
                     case "window": Window(false); break;
                     case "privateWindow": Window(true); break;
@@ -143,9 +138,9 @@ namespace WebX
                     case "forward": if(catalog)Shell("settingsForward");else NavigateHistory(false); break;
                     case "home": if(catalog)Shell("dismiss");else ToHome(false); break;
                     case "reload":
-                        if (core != null) { if (t.Busy) core.Stop(); else core.Reload(); }
+                        if (core != null) { if (t.Busy) core.Stop(); else ReloadPage(t); }
                         break;
-                    case "refresh": if (core != null) core.Reload(); break;
+                    case "refresh": if (core != null) ReloadPage(t); break;
                     case "hardRefresh":
                         if(core!=null)await core.CallDevToolsProtocolMethodAsync("Page.reload","{\"ignoreCache\":true}");
                         break;
@@ -161,7 +156,7 @@ namespace WebX
                         ApplyOptions(t);
                         Render();
                         await RefreshPlayerFilters(t);
-                        if(!IsDisposed && t.Core==core)core.Reload();
+                        if(!IsDisposed && t.Core==core)ReloadPage(t);
                         break;
                     case "update":
                         if (guard.Updating) break;

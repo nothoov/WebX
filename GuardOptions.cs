@@ -96,7 +96,7 @@ namespace WebX
             ApplyOptions(t);
             Render();
             await RefreshPlayerFilters(t);
-            if(!IsDisposed && t.Core==core)core.Reload();
+            if(!IsDisposed && t.Core==core)ReloadPage(t);
         }
 
         // An override belongs to one WebView. Reset it when leaving a restricted site.

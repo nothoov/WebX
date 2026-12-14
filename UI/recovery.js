@@ -50,7 +50,7 @@ function requestRecovery(){
         $('rc-later').onclick=()=>dismiss('later');
         $('rc-restore').onclick=()=>dismiss('restore');
         $('rc-discard').onclick=()=>{
-            if(!live)localStorage.removeItem('session');
+            if(!live)clearSession();
             dismiss('discard');
             if(prefs.startup==='url')restoreNormalStart(true);
         };
@@ -63,7 +63,7 @@ function requestRecovery(){
         if(m.kind==='state'&&prompt&&(m.active!==owner||active.url||active.hidden||m.tabs.length!==1))dismiss('later');
         if(m.kind==='recoveryCleared'){
             dismiss();
-            localStorage.removeItem('session');
+            clearSession();
         }
         if(m.kind==='cleared')localStorage.setItem('clearRecovery',String(Date.now()));
     });

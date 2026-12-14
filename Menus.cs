@@ -83,7 +83,7 @@ namespace WebX
                 if (!t.Private) add("New private tab","",true,()=>Add(null,true,true));
                 add(t.Private?"New regular window":"New private window",t.Private?"Ctrl+N":"Ctrl+Shift+N",true,()=>Window(!t.Private));
                 line();
-                add("Reload","Ctrl+R",t.Core != null,()=>{ if (t.Core != null) t.Core.Reload(); });
+                add("Reload","Ctrl+R",t.Core != null,()=>ReloadPage(t));
                 add("Duplicate tab","",true,()=>Add(t.Url,t.Private,true));
                 add("Copy clean link","",t.Url.Length>0,()=>CopyText(CleanLink.Clean(t.Url)));
                 line();

@@ -145,7 +145,7 @@ function render(next){
     if(changed&&sections.has(active.id))show('settings');
     if (!editing || changed) $('url').value=displayAddress(currentAddress());
     if(initial && next.startup)restoreStart();
-    else if(!initial&&old!==state.tabs.map(t=>t.url).join(' '))saveSession();
+    else if(!initial&&((changed&&active.url&&!active.hidden)||old!==state.tabs.map(t=>t.url).join(' ')))saveSession();
     $('start').hidden=!!active.url;
     const audioButton=document.querySelector('#toolbar [data-pane=audio]');
     audioButton.classList.toggle('boost',state.gain!==100 || state.eqEnabled || !!state.delayMs);
@@ -180,6 +180,7 @@ function render(next){
     // laid out underneath for the first frame after leaving a fullscreen video.
     document.body.classList.toggle('full',state.full&&!active.url);
     drawTabs();mark();
+    $('login-key').hidden=pane==='settings'||!state.hasLogin;
     $('split-view').hidden=!state.sideTab;
     $('split-view').classList.toggle('paired',!!state.sideTab);
     if(pane==='settings'){syncSettings();addressUI()}
@@ -479,6 +480,7 @@ $('engine').onclick=()=>$('engines').hidden=!$('engines').hidden;
 $('dismiss').onclick=()=>show('');
 
 $('star').onclick=star;
+$('login-key').onclick=()=>send('logins',{field:'fill',id:active.id,light:prefs.light});
 $('submit').onclick=()=>go($('search').value);
 $('url').onfocus=()=>{if(!editing)$('url').value=currentAddress(); editing=true;$('url').select()};
 $('url').onblur=()=>{editing=false;$('url').value=displayAddress(currentAddress())};
@@ -588,7 +590,7 @@ window.chrome.webview.addEventListener('message',({data:m})=>{
         case 'cleared':
             importedVisits=[];recentVisits=[];historyLog=[];
             localStorage.removeItem('importedHistory');localStorage.removeItem('history');
-            if(pane==='history')drawPane();localStorage.removeItem('session');toast('History cleared');break;
+            if(pane==='history')drawPane();clearSession();toast('History cleared');break;
         case 'importSources':case 'browserImport':onTransferMessage?.(m);break;
         case 'permissions':permissionReport(m);break;
         case 'transfers':receiveDownloads(m);updateManagerSummary();break;

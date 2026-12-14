@@ -4,7 +4,7 @@ function syncSettings() {
     const root = $('wx-settings');
     if (!root) return;
     $('wx-resume-tip').textContent=prefs.saveHistory
-        ? 'WebX can reopen up to 24 regular tabs. Private tabs stay closed.'
+        ? 'Reopens up to 24 regular tabs and selects the one you last used. Private tabs stay closed.'
         : 'Tab restore is paused. Turn on Save browsing history in Privacy and security to reopen regular tabs.';
     root.querySelectorAll('[data-pref]').forEach(el => {
         const v = prefs[el.dataset.pref];
@@ -98,6 +98,7 @@ function drawSettings(box) {
             + row('Ad and tracker filters','<span id="wx-filters"></span>','','network cosmetic blocking')
             + row('Domain list','<span id="wx-rules"></span> domains in the local list.',button('update','Update list'),'ads trackers blocking'),
         privacy: togglePref('saveHistory','Save browsing history','Keep a list of pages visited in regular tabs. Turning this off pauses tab restore and crash recovery.','save history')
+            + togglePref('videoResume','Resume videos','Remember where you stopped in supported videos while history is on. Clearing browsing history also clears video positions.','playback progress watch continue YouTube')
             + row('Clear browsing data','Choose what to remove from this device.',button('erase','Choose data','ChevronRight'),'history cookies cache'),
         permissions: permissionMarkup(),
         system: row('Use hardware acceleration when available',
@@ -116,7 +117,7 @@ function drawSettings(box) {
         files: extendedMarkup('files'),
         access: extendedMarkup('access'),
         reset: extendedMarkup('reset'),
-        about: row('WebX','Version 0.2.4 · Windows x64','<img class="wx-logo" src="mark.png" alt="">','version')
+        about: row('WebX','Version 0.2.5 · Windows x64','<img class="wx-logo" src="mark.png" alt="">','version')
             + updateMarkup()
             + togglePref('autoUpdates','Check for updates automatically','Check nothoov/WebX on GitHub once a day while WebX is open. You decide when to install.','browser upgrades')
             + row('Discord support','Get help and share feedback with the WebX community.',

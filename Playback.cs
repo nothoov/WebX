@@ -123,7 +123,7 @@ namespace WebX
             AudioSession session;
             if (sound.TryGetValue(t.View, out session)) session.Started = false;
             Render();
-            t.Core.Reload();
+            ReloadPage(t);
         }
     }
 }

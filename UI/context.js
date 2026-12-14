@@ -78,14 +78,35 @@ function restoreNormalStart(live){
         const stored=read('session',[]);
         if(!Array.isArray(stored))return;
         const previous=stored.filter(x=>typeof x==='string'&&x.length<8192&&/^https?:\/\//.test(x)).slice(0,24);
-        if(previous.length) send('restore',{links:previous});
+        const index=read('sessionIndex',0);
+        if(previous.length) send('restore',{links:previous,index:Number.isInteger(index)&&index>=0&&index<previous.length?index:0});
     }
 }
+let lastRegularId=0;
 function saveSession(){
     if(state.privateWindow||!active.id)return;
-    const urls=state.tabs.filter(t=>!t.hidden&&t.url&&t.url.length<8192).map(t=>t.url);
-    if(prefs.saveHistory&&prefs.startup==='resume')save('session',urls.slice(0,24));
-    else if(localStorage.getItem('session'))localStorage.removeItem('session');
+    if(!prefs.saveHistory||prefs.startup!=='resume'){
+        clearSession();
+        return;
+    }
+    const regular=state.tabs.filter(t=>!t.hidden&&t.url&&t.url.length<8192);
+    if(!active.hidden&&active.url)lastRegularId=active.id;
+    let selected=regular.findIndex(t=>t.id===lastRegularId);
+    if(selected<0){
+        const previous=read('session',[]),index=read('sessionIndex',0);
+        const url=previous?.[index];
+        selected=regular.findIndex(t=>t.url===url);
+        if(selected<0)selected=0;
+        lastRegularId=regular[selected]?.id||0;
+    }
+    const offset=Math.max(0,selected-23);
+    if(save('session',regular.slice(offset,offset+24).map(t=>t.url)))
+        save('sessionIndex',Math.max(0,selected-offset));
+}
+function clearSession(){
+    lastRegularId=0;
+    localStorage.removeItem('session');
+    localStorage.removeItem('sessionIndex');
 }
 // A late title change must never recreate a cleared visit or reorder history.
 window.chrome.webview.addEventListener('message',({data:m})=>{

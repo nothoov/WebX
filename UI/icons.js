@@ -1,5 +1,6 @@
 // Lucide icons, license in Notices/Lucide.txt
 const icons = {
+ "LoginKey": '<circle cx="15.5" cy="8.5" r="6.5"/><path d="M10 12 2 20v2h5v-3h3v-3l2-2M17 7h.01"/>',
  "ArrowLeft": "<path d=\"m12 19-7-7 7-7\"/><path d=\"M19 12H5\"/>",
  "ArrowRight": "<path d=\"M5 12h14\"/><path d=\"m12 5 7 7-7 7\"/>",
  "RotateCw": "<path d=\"M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8\"/><path d=\"M21 3v5h-5\"/>",

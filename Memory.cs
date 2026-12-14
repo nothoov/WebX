@@ -55,6 +55,9 @@ namespace WebX
             t.Waiting = true;
             try
             {
+                await SaveVideoBeforeSleepAsync(t);
+                if (view!=t.View || IsDisposed || t.Core==null || t==active || t==sideTab ||
+                    t.Audio || t.Busy || t.Downloading>0 || view.Visible) return false;
                 bool accepted = await t.Core.TrySuspendAsync();
                 if (view != t.View || IsDisposed) return false;
                 if (t == active || t==sideTab || t.Audio || t.Downloading > 0 || (!manual && mode == 0))

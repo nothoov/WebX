@@ -128,7 +128,7 @@ namespace WebX
                     if(e.CloseReason==CloseReason.UserClosing && !ConfirmDownloadExit(false)){
                         e.Cancel=true;return;
                     }
-                    var cleanup = Task.WhenAll(ForgetAllAsync(),PauseDownloadQueueAsync());
+                    var cleanup = Task.WhenAll(FlushVideoResumeAsync(),ForgetAllAsync(),PauseDownloadQueueAsync());
                     if(!cleanup.IsCompleted){
                         finishing = true; e.Cancel = true;
                         await cleanup; Later(Close); return;
@@ -293,7 +293,7 @@ namespace WebX
             var a = active;
             Text = a.Private ? "Private browsing  –  WebX" : profileLabel + windowLabel + a.Title + "  –  WebX";
             Send(new {
-                kind = "state", active = a.Id, folder=FolderName(), extensionsReady, gain = a.Gain,
+                kind = "state", active = a.Id, hasLogin=HasLogin(a), folder=FolderName(), extensionsReady, gain = a.Gain,
                 sideTab=sideTab==null?0:sideTab.Id, splitPercent, rightFocused, engineRules=GuardEngine.Info.rules,
                 eqEnabled = a.EqEnabled, bands = a.Bands, delayMs = a.DelayMs, privateWindow, options = Options(a), startup = !Environment.GetCommandLineArgs().Skip(1).Any(),
                 hardwareAcceleration, accelerationPending = hardwareAcceleration != accelerationAtStartup,
@@ -421,6 +421,25 @@ namespace WebX
             else if (focus) Shell("newAddress");
             return t;
         }
+        Tab PrepareSession(string[] links,int index)
+        {
+            if (privateWindow || preferences.noHistory || active==null || active.Private ||
+                active.Url!="" || tabs.Count!=1 || links==null) return null;
+
+            // Reuse the empty startup tab. Only the selected page needs a renderer.
+            Tab selected=null;
+            for (int i=0; i<links.Length && tabs.Count<24; i++)
+            {
+                if (!Address.IsWeb(links[i])) continue;
+                var tab=active.Url=="" ? active : Add(null,false,false);
+                tab.Url=links[i];
+                tab.Title=Protection.Host(tab.Url);
+                tab.Deferred=true;
+                if (i==index) selected=tab;
+            }
+            return selected ?? (active.Deferred ? active : null);
+        }
+
         void SelectTab(Tab t)
         {
             if (t == null || !tabs.Contains(t)) return;
@@ -438,7 +457,8 @@ namespace WebX
                 EndSplit();
                 if(active!=null && active.View!=null)Background(active);
             }
-            if (t!=active) catalog=manager=false;
+            bool switching=t!=active;
+            if (switching) catalog=manager=false;
             active = t;
             if (t.Deferred) {
                 t.Deferred=false;
@@ -451,6 +471,7 @@ namespace WebX
                 Wake(t);
                 t.View.BringToFront(); t.View.Visible = !catalog;
                 if (t.Ready) t.View.Focus();
+                if (switching && t.Ready) CheckSavedLogin(t);
             }
             else chrome.Focus();
             Render();
@@ -476,7 +497,7 @@ namespace WebX
         {
             if (t.Core != null) Forget(t);
             var view = t.View; t.View = null; t.Ready = t.Sleeping = t.Waiting = false; t.Downloading = 0;
-            if (view != null) ReleasePage(view);
+            if (view != null) ReleaseWithVideoResume(view);
         }
         void ToHome(bool back)
         {
@@ -497,6 +518,7 @@ namespace WebX
             if (a.View == null) { var u = back ? a.Prev : a.Next; if (u != null) Go(a,u); return; }
             if (back && (a.Core == null || !a.Core.CanGoBack)) { ToHome(true); return; }
             if (a.Core == null) return;
+            CaptureBeforeNavigation(a);
             if (back) a.Core.GoBack(); else if (a.Core.CanGoForward) a.Core.GoForward();
         }
     }

@@ -16,6 +16,7 @@ namespace WebX
             public bool ask {get;set;}
             public bool strictDefault {get;set;}
             public bool noHistory {get;set;}
+            public bool noVideoResume {get;set;}
             public string language {get;set;}
             public string profile {get;set;}
             public int pageZoom {get;set;}
@@ -67,6 +68,7 @@ namespace WebX
             bool zoomChange = next.pageZoom!=preferences.pageZoom;
             if (next.folder != preferences.folder) downloadFolder = null;
             preferences=next;
+            ConfigureVideoResume();
             defaults.ads=next.strictDefault?2:1;
             profileLabel=String.IsNullOrWhiteSpace(next.profile)?"":next.profile+"   ·   ";
             foreach(var t in tabs) if(t.Core!=null) ApplyPrefs(t,zoomChange);

@@ -18,7 +18,7 @@
 
 ## Get started
 
-This source tree builds **WebX 0.2.4**. [Download the Windows x64 ZIP](https://github.com/nothoov/WebX/releases/download/v0.2.4/WebX-v0.2.4-Windows-x64.zip) or [get the source](https://github.com/nothoov/WebX/releases/download/v0.2.4/WebX-v0.2.4-Source.zip).
+This source tree builds **WebX 0.2.5**. [Download the Windows x64 ZIP](https://github.com/nothoov/WebX/releases/download/v0.2.5/WebX-v0.2.5-Windows-x64.zip) or [get the source](https://github.com/nothoov/WebX/releases/download/v0.2.5/WebX-v0.2.5-Source.zip).
 
 1. Use the **Windows x64** ZIP to run WebX, or build from this source folder using the steps below.
 2. Extract the entire ZIP and keep the `Licenses` folder with `WebX.exe`.
@@ -30,7 +30,25 @@ WebX is an unsigned early release. It runs on 64-bit Windows with .NET Framework
 
 Open **Settings → Get started → Import from another browser → Choose profile** in a regular tab. Select a local Brave profile, choose history or bookmarks, then click **Import selected**. If the database is busy, close the source browser and retry. WebX reads the original files locally and skips duplicate addresses. Bookmarks are imported as a flat list. Each import supports up to 3,000 bookmarks and 10,000 history entries, subject to storage limits. You can also import bookmarks from an HTML file.
 
-Saved passwords and active sessions stay in their original profile. Under **Autofill and passwords**, turn on **Offer to save passwords** to save logins when you sign in again. An existing password manager can help you move logins separately.
+### Import saved passwords
+
+1. In Brave, open `brave://password-manager/settings`. Under **Export passwords**, select **Download file**. Save the [exported CSV](https://support.brave.app/hc/en-us/articles/360018185951-How-do-I-use-the-built-in-password-manager) in a private folder on this computer.
+2. In a regular WebX tab, open [Autofill and passwords](Art/Passwords.png) at `webx://settings/autofill`. Choose **Import CSV**, select the file and review the counts. Existing logins stay unchanged.
+3. Confirm the import and check **Manage passwords**. Delete the CSV once you have verified the import. Anyone who can open the file can read the passwords. Never attach it to a support ticket.
+
+WebX accepts local UTF-8 password CSV files up to 16 MiB with `url`, `username` and `password` columns. The limit is 10,000 saved logins. WebX skips unsupported addresses and matches each login to the exact HTTPS site and port. It encrypts saved logins with Windows data protection for the current Windows account. **Offer to save passwords** controls WebView2’s separate store for new sign-ins.
+
+On a matching site, select the **key** in the address bar to fill a supported form. To allow automatic sign-in, choose **Manage passwords → Edit login → Sign in automatically → Save** and confirm the site. This starts off for every import. Only one account per site can sign in automatically. WebX tries once per site in a regular window, on a focused page with a recognizable username and password form that submits to the same HTTPS site.
+
+Active sessions, cookies and passkeys stay in the original browser. Some sites use separate login steps, single sign-on or extra verification. Complete those steps on the site. Private tabs have no access to WebX passwords.
+
+### Resume tabs and videos
+
+In **Settings → Get started → When WebX opens**, select **Restore previous tabs** to reopen up to 24 regular tabs. WebX selects the last regular page you used and loads the others as you visit them.
+
+**Settings → Privacy and security → Resume videos** is on by default and requires **Save browsing history**. WebX remembers the playback time of up to 500 supported videos locally, including individual YouTube playlist items. It checks progress during playback and again when you close a tab or window. You can also revisit a video without restoring your tabs. Finishing a video clears its position. Clearing browsing history removes all saved positions.
+
+Private tabs and live streams are excluded. A player must expose a stable video identity and allow seeking. The player can limit seek precision or override the position. A sudden shutdown can lose the last few seconds. WebX can only resume progress recorded after you install this version.
 
 ### Default browser
 
@@ -162,6 +180,8 @@ For additional tests on Windows, run these commands after the build. They reuse 
 .\Tests\NativeDownloads.ps1
 .\Tests\ChunkedDownloads.ps1
 .\Tests\NativeDownloads.ps1 -Queue
+.\Tests\NativeDownloads.ps1 -Logins
+.\Tests\NativeDownloads.ps1 -VideoResume
 .\Tests\GoFileDownloads.ps1
 .\Tests\Shortcuts.ps1
 .\Tests\YouTubeGuard.ps1
@@ -169,7 +189,7 @@ For additional tests on Windows, run these commands after the build. They reuse 
 .\Tests\Audio.ps1
 ```
 
-Use `.\Tests\Audio.ps1 -MiniPlayer` to also test picture-in-picture. After installing the optional media tools, `.\Tests\NativeDownloads.ps1 -Media` converts a generated clip over loopback. With Node.js 24 installed, run `node Tests/AddressMatches.cjs` to check address suggestions and `node Rules/Guard/rebuild.cjs --verify` to verify the bundled lists.
+The sign-in tests use generated logins and a local page. Video tests close and reopen a separate test profile with a generated clip. Use `.\Tests\Audio.ps1 -MiniPlayer` for picture-in-picture. After installing the optional media tools, `.\Tests\NativeDownloads.ps1 -Media` converts a generated clip over loopback. With Node.js 24 installed, run `node Tests/Session.js` for tab restoration, `node Tests/AddressMatches.cjs` for address suggestions and `node Rules/Guard/rebuild.cjs --verify` to verify the bundled lists.
 
 ## Help and credits
 

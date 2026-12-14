@@ -1,7 +1,7 @@
 
 'use strict';
 const initialPrefs={wall:'dusk',memory:0,side:false,light:false,clock:true,quick:true,engine:'Google',startup:'new',fullurl:false,
-    strictDefault:false,saveHistory:true,language:'',autofill:false,passwords:false,ask:false,folder:'',pageZoom:100,
+    strictDefault:false,saveHistory:true,videoResume:true,language:'',autofill:false,passwords:false,ask:false,folder:'',pageZoom:100,
     large:false,compact:false,collapsed:false,motion:false,blank:false,autoUpdates:true,bookmarkBar:false,profileName:'',profileIcon:'🌎'};
 const settingPaths={home:'',look:'appearance',defaults:'defaultbrowser',guard:'guard',privacy:'privacy',search:'search',extensions:'extensions',
     permissions:'permissions',autofill:'autofill',language:'languages',files:'downloads',access:'accessibility',system:'system',reset:'reset',about:'help'};
@@ -16,6 +16,7 @@ function currentAddress(){
     return pane==='settings'?localAddress(settingsCategory()):active.url||'';
 }
 function addressUI(){
+    $('login-key').hidden=pane==='settings'||!state.hasLogin;
     if(pane==='settings'){
         const s=sections.get(active.id);
         $('back').disabled=false;
@@ -77,7 +78,7 @@ function updatePreferences(){
     $('brand').title=prefs.profileName?`${prefs.profileIcon} ${prefs.profileName} · WebX menu`:'WebX menu';
     const {autofill,passwords,ask,strictDefault,language,pageZoom,folder}=prefs;
     send('prefs',{prefs:{autofill,passwords,ask,strictDefault,language,pageZoom:+pageZoom,folder,
-        noHistory:!prefs.saveHistory,profile:prefs.profileName?`${prefs.profileIcon} ${prefs.profileName}`:''}});
+        noHistory:!prefs.saveHistory,noVideoResume:!prefs.videoResume,profile:prefs.profileName?`${prefs.profileIcon} ${prefs.profileName}`:''}});
 }
 const settingRow=(name,desc,control)=>`<div class="wx-row"><div class="wx-label"><strong>${name}</strong><p>${desc}</p></div>${control}</div>`;
 const act=(id,label)=>`<button class="wx-action" id="option-${id}">${label}</button>`;
@@ -104,9 +105,10 @@ function extendedMarkup(key){
     switch(key){
         case 'extensions':return settingRow('Browser extensions','Install a compatible unpacked extension from a folder you trust. Extensions are available in regular tabs.',act('add','Load unpacked'))+
             `<div class="wx-row wx-stack" id="addons"><p>Open Extensions to load your installed extensions.</p></div>`;
-        case 'autofill':return settingRow('Address autofill','Let the browser offer to save and fill form details in regular tabs.',switchPref('autofill','Address autofill'))+
-            settingRow('Offer to save passwords','Ask to save new logins in regular tabs. WebX can still suggest passwords you saved earlier when this is off.',switchPref('passwords','Offer to save passwords'))+
-            settingRow('Use your existing logins','WebX can’t import saved passwords or signed-in sessions directly. Sign in once and choose Save, or use a password manager. Bitwarden’s desktop app can import saved logins from your browser.',act('login-guide','Bitwarden guide'));
+        case 'autofill':return settingRow('WebX passwords','Add or edit logins and choose which accounts sign in automatically. Use the key in the address bar to fill a saved login.',act('logins','Manage passwords'))+
+            settingRow('Import passwords','Choose a CSV exported from your password manager. WebX previews the count before importing. Delete the unencrypted CSV afterward.',act('import-logins','Import CSV'))+
+            settingRow('Offer to save passwords','Let WebView2 save new logins in regular tabs. These are stored separately from WebX passwords.',switchPref('passwords','Offer to save passwords'))+
+            settingRow('Address autofill','Offer to save and fill addresses in regular tabs.',switchPref('autofill','Address autofill'));
         case 'language':return settingRow('Preferred website language','Requests this language when you load a page. Sites choose which languages they support. The WebX interface stays in English.',choosePref('language',[
             ['','System default'],['en-US','English (US)'],['en-GB','English (UK)'],['es','Español'],['fr','Français'],['de','Deutsch'],['it','Italiano'],['pt-BR','Português'],['nl','Nederlands'],['pl','Polski'],['ru','Русский'],['tr','Türkçe'],['ar','العربية'],['hi','हिन्दी'],['zh-CN','简体中文'],['zh-TW','繁體中文'],['ja','日本語'],['ko','한국어']
         ]));
@@ -142,7 +144,8 @@ function bindExtendedSettings(){
     $('option-default').onclick=()=>send('defaultApps');
     $('option-pin').onclick=()=>send('pin');
     $('option-add').onclick=()=>send('extensions',{field:'add'});
-    $('option-login-guide').onclick=()=>go('https://bitwarden.com/help/import-from-chrome/',true);
+    $('option-logins').onclick=()=>send('logins',{field:'manage',light:prefs.light,id:active.id});
+    $('option-import-logins').onclick=()=>send('logins',{field:'import',light:prefs.light,id:active.id});
     $('option-folder').onclick=()=>send('chooseDownloads');
     $('option-open').onclick=()=>send('folder');
     $('option-reset').onclick=()=>$('resetcheck').hidden=false;

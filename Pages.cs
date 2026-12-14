@@ -10,12 +10,20 @@ namespace WebX
 {
     sealed partial class Browser
     {
+        void ReloadPage(Tab t)
+        {
+            if (t.Core==null) return;
+            CaptureBeforeNavigation(t);
+            t.Core.Reload();
+        }
+
         async void Go(Tab t, string url)
         {
             if (!Address.IsWeb(url)) { Notify("Enter a web address or search term"); return; }
             t.Prev = t.Next = null;
             if (t.Core != null)
             {
+                CaptureBeforeNavigation(t);
                 t.Core.Navigate(url);
                 if (t == active) t.View.Focus();
                 return;
@@ -69,6 +77,7 @@ namespace WebX
             string loadedRoute=null, pendingTitle=null;
             DateTime changedAt = DateTime.MinValue;
             ConnectAudio(t, view);
+            ConnectVideoResume(t, view);
             view.Disposed += (s,e) => {
                 if (t.Filter.View != view) return;
                 t.Filter.Revision++;
@@ -144,6 +153,7 @@ namespace WebX
                 if (route==loadedRoute) return;
                 loadedRoute=route;
                 pendingTitle=null;
+                if (HasLogin(t)) CheckSavedLogin(t);
                 if (preferences.noHistory || route.Length>8192) return;
                 Send(new {kind="visit", url=route, title=t.Title});
                 pendingTitle=route;
@@ -175,6 +185,7 @@ namespace WebX
                     ApplyPageFilter(t,view,e.NavigationId);
                 }
                 if (!e.IsSuccess || t.Private) return;
+                CheckSavedLogin(t);
                 loadedRoute=HistoryRoute(source);
                 pendingTitle=null;
                 if (!preferences.noHistory && source.Length<=8192)
@@ -247,7 +258,7 @@ namespace WebX
             };
             core.ProcessFailed += (s,e) => {
                 if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessExited && t.View == view)
-                    Later(() => { if (t.Core != null) t.Core.Reload(); });
+                    Later(() => ReloadPage(t));
             };
         }
     }
