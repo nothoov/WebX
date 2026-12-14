@@ -1,0 +1,48 @@
+WebX Guard filter lists and resources
+
+The corresponding WebX source release contains Rules/Guard/inputs.json.gz
+with original upstream files, Rules/Guard/upstream.json with their locations
+and hashes, and Rules/Guard/rebuild.cjs with the changes used to produce the
+browser data. Source releases are at https://github.com/nothoov/WebX/releases
+
+WebX assembled this snapshot on 2026-12-14 UTC. We selected desktop sections,
+removed duplicate rules and comments, separated trusted rules, and converted
+selected JavaScript declarations and redirect resources into a local resource
+array. The original author notices and individual source headers are retained
+in the input archive.
+
+EasyList and EasyPrivacy
+Copyright by the EasyList authors and contributors. Distributed here under
+the GNU General Public License version 3. See Notices/HaGeZi.txt for the text.
+https://easylist.to/pages/licence.html
+https://easylist.to/easylist/easylist.txt
+https://easylist.to/easylist/easyprivacy.txt
+Version 202612140236, commit 3e33de33606955ca6950126f666a0604feff9279
+
+uBlock Origin filter lists
+Copyright by the uAssets authors and contributors.
+GNU General Public License version 3, reproduced in Notices/HaGeZi.txt.
+https://github.com/uBlockOrigin/uAssets/tree/887ea7fdec5df1f0bb2713d0706708b43d78a688
+
+uBlock Origin resources
+Copyright (C) 2014-present Raymond Hill and contributors.
+Copyright (C) 2026-present Fanboynz for identified source files.
+GNU General Public License version 3 or later where indicated in each file.
+The license text is reproduced in Notices/HaGeZi.txt.
+https://github.com/gorhill/uBlock/tree/eceb1ec56ee9c033864953fee4bf84c96f3eb1cc
+
+The google-ima.js replacement in uBlock Origin incorporates Mozilla Web
+Compatibility code under the Mozilla Public License version 2.0. See the
+original file for the detailed attribution and changes. The license text
+is reproduced in Notices/Engine.txt.
+https://www.mozilla.org/MPL/2.0/
+https://searchfox.org/mozilla-central/rev/d317e93d9a59c9e4c06ada85fbff9f6a1ceaaad1/browser/extensions/webcompat/shims/google-ima.js
+
+First-party filters and compatibility exceptions
+Copyright by Brave Software and the adblock-lists contributors.
+Mozilla Public License version 2.0, reproduced in Notices/Engine.txt.
+https://github.com/brave/adblock-lists/tree/62b78513be2fdf6275a5437ff9e2775d55b9e87e
+
+The WebX distribution includes these independent lists and resources without
+warranty. Their respective licenses apply to them. These notices and the
+license texts are combined in Licenses/Components.txt in the Windows package.

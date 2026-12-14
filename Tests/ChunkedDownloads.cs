@@ -133,12 +133,12 @@ namespace WebX
             Check(server.ResumedBytes==original.Length-Workers*Prefix,"Resume repeated or skipped data");
         }
 
-        static void CheckTransfer(string name)
+        static void CheckTransfer(string name,BandwidthLimiter limiter=null)
         {
             using(var server=new LocalFile(name))
             {
                 var file=new DirectDownload {
-                    Chunks=Workers, Link=server.Url, Folder=Program.Data, Name=name+".bin",
+                    Chunks=Workers, Limiter=limiter, Link=server.Url, Folder=Program.Data, Name=name+".bin",
                     Partial=Path.Combine(Program.Data,name+".part")
                 };
                 if(name=="pause")PauseAndResume(file,server);
@@ -157,6 +157,31 @@ namespace WebX
                 Console.WriteLine("Passed {0} with {1} full GET(s) and {2} range(s).",name,server.Gets,server.Ranges);
             }
         }
+        static void CheckBandwidth()
+        {
+            var limiter=new BandwidthLimiter { Kilobytes=4096 };
+            var elapsed=System.Diagnostics.Stopwatch.StartNew();
+            // One four-piece download and one single stream share 4 MB/s.
+            Task.WaitAll(Task.Run(()=>CheckTransfer("parallel",limiter)),Task.Run(()=>CheckTransfer("weak",limiter)));
+            Check(elapsed.ElapsedMilliseconds>=1850,"Queued links exceeded their combined limit");
+            Console.WriteLine("Passed shared bandwidth limit in {0} ms.",elapsed.ElapsedMilliseconds);
+
+            // Give each waiter a long deadline to make a missed wake-up obvious.
+            limiter.Kilobytes=128;
+            using(var stop=new CancellationTokenSource())
+            {
+                var first=Task.Run(()=>limiter.Pace(1024*1024,128,stop.Token));
+                var second=Task.Run(()=>limiter.Pace(1024*1024,128,CancellationToken.None));
+                Check(!first.Wait(100) && !second.Wait(100),"Limiter did not engage");
+                stop.Cancel();
+                try { first.GetAwaiter().GetResult();throw new Exception("Canceled worker remained live"); }
+                catch(OperationCanceledException) {}
+                Check(!second.IsCompleted,"Canceling one stream released another");
+                limiter.Kilobytes=0;
+                Check(second.Wait(2000),"Changing the limit did not wake an active stream");
+                Console.WriteLine("Passed live limit changes and cancellation.");
+            }
+        }
         static int Main()
         {
             Program.Data=Directory.CreateDirectory(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"fixture")).FullName;
@@ -168,6 +193,7 @@ namespace WebX
                 try
                 {
                     foreach(var name in new[]{"parallel","weak","changed","pause"})CheckTransfer(name);
+                    CheckBandwidth();
                     return 0;
                 }
                 catch(Exception ex){ Console.Error.WriteLine(ex);return 1; }

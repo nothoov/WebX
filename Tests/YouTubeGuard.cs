@@ -43,7 +43,11 @@ namespace WebX
             </div>
             <ytd-ad-slot-renderer>Sponsored</ytd-ad-slot-renderer>
             <article>Normal content</article>
+            <div id=shopping-timely-shelf>Shopping</div>
+            <div class=ytSnackbarContainerHost>Experiencing interruptions?</div>
+            <div id=publicidad>Generic</div>
             <script>
+                const firstShorts=JSON.parse('{""entries"":[{""command"":{""reelWatchEndpoint"":{""adClientParams"":{""isAd"":true}}}},{""title"":""Normal""}]}');
                 var ytInitialPlayerResponse={adPlacements:[{}],adSlots:[{}],playerAds:[{}],
                     videoDetails:{title:'Normal video'},streamingData:{formats:[{itag:22}]}};
                 const firstRead=Object.keys(ytInitialPlayerResponse).sort().join(',');
@@ -87,6 +91,26 @@ namespace WebX
             active=tab;
             Connect(tab,view);
             await PreparePlayerFilter(tab,view);
+            var engine=GuardEngine.Info;
+            Console.WriteLine(json.Serialize(engine));
+            Expect(engine.ok && engine.network>100000 && engine.cosmetic>30000 && engine.resources>80,"Embedded engine and lists loaded");
+            var decision=GuardEngine.Match(site+"/pagead/adview?sample=1",tab.Url,"xhr","GET");
+            Expect(decision!=null && decision.block,"Native request match");
+            var playerDecision=GuardEngine.Match(site+"/youtubei/v1/player",tab.Url,"xhr","POST");
+            Expect(playerDecision==null||!playerDecision.block,"Native player exception");
+            Expect(CanRewrite(site+"/watch?v=x&t=abc",site+"/watch?v=x","GET") &&
+                !CanRewrite(site+"/watch?v=x","https://example.com/watch","GET") &&
+                !CanRewrite(site+"/watch?v=x&t=abc",site+"/watch?v=y","GET") &&
+                !CanRewrite(site+"/watch?v=x",site+"/watch","POST"),"Same-resource GET cleanup only");
+            Expect(AllowSiteScriptlets(site,host) && !AllowSiteScriptlets("http://"+host,host) &&
+                !AllowSiteScriptlets(site+":8888",host) &&
+                !AllowSiteScriptlets("https://sub.www.youtube.com","sub.www.youtube.com"),"YouTube scriptlet scope");
+            Expect(YouTubePlayback(host,"https://r1.googlevideo.com/videoplayback?sig=012",Resource.Media) &&
+                YouTubePlayback(host,site+"/api/timedtext?lang=en",Resource.Fetch) &&
+                !YouTubePlayback(host,"https://r1.googlevideo.com.other.test/videoplayback",Resource.Media),
+                "Only genuine media and caption paths bypass request filtering");
+            await PreparePageFilter(tab,view,tab.Url);
+            Expect(tab.Filter.Id!=null,"Early site scripts registered");
             page.WebResourceRequested+=(s,e)=>{
                 if(e.Response!=null)return;
                 bool player=e.Request.Uri==site+"/youtubei/v1/player?prettyPrint=false";
@@ -97,6 +121,12 @@ namespace WebX
             page.NavigationCompleted+=(s,e)=>loaded.TrySetResult(e.IsSuccess);
             page.Navigate(tab.Url);
             Expect(await loaded.Task,"Local fixture loads");
+            await CheckPage(page,"Native scriptlet ran before first page script",
+                "firstShorts.entries.length===1 && firstShorts.entries[0].title==='Normal'");
+            await CheckPage(page,"Native CSS hides a site-specific slot",
+                "getComputedStyle(document.getElementById('shopping-timely-shelf')).display==='none'");
+            await CheckPage(page,"Procedural filtering matches specific text",
+                "getComputedStyle(document.querySelector('.ytSnackbarContainerHost')).display==='none'");
             await CheckPage(page,"Initial ad slots removed before first player read",
                 "firstRead==='streamingData,videoDetails'&&ytInitialPlayerResponse.streamingData.formats[0].itag===22");
             await CheckPage(page,"Dynamic player JSON keeps the selected video and removes ad slots",
@@ -106,6 +136,11 @@ namespace WebX
             await page.ExecuteScriptAsync("fetch('/youtubei/v1/player?prettyPrint=false').then(r=>r.json()).then(p=>window.switchData=p)");
             await CheckPage(page,"Dynamic player response keeps the selected video and removes ad slots",
                 "intactVideo(window.switchData)");
+            await page.ExecuteScriptAsync(@"const xhr=new XMLHttpRequest();
+                xhr.open('GET','/youtubei/v1/player?prettyPrint=false');
+                xhr.onload=()=>window.xhrPlayer=JSON.parse(xhr.responseText);
+                xhr.send()");
+            await CheckPage(page,"XHR keeps playback metadata","intactVideo(window.xhrPlayer)");
             await page.CallDevToolsProtocolMethodAsync("Emulation.setFocusEmulationEnabled","{\"enabled\":true}");
             Expect(!page.Settings.IsWebMessageEnabled,"Page cannot send host messages");
             await page.ExecuteScriptAsync("fetch('/pagead/adview?x=1').then(r=>window.adStatus=r.status)");
@@ -128,29 +163,50 @@ namespace WebX
                 "count===1&&otherClicks===0&&video.playbackRate===1&&video.currentTime===0&&!video.muted&&video.paused");
             guard.Toggle(host,false);
             ApplyOptions(tab);
+            await RefreshPlayerFilters(tab);
             await page.ExecuteScriptAsync("fetch('/pagead/adview?x=2').then(r=>window.adStatus=r.status)");
             await CheckPage(page,"Guard off allows request","window.adStatus===200");
             await CheckPage(page,"Guard off leaves dynamic player JSON intact",
                 "JSON.stringify(JSON.parse(switchedPlayer))===switchedPlayer");
             await CheckPage(page,"Guard off restores layout","!hiddenAd()");
+            await CheckPage(page,"Guard off removes list CSS and procedural hiding",
+                "document.getElementById('shopping-timely-shelf').offsetHeight>0 && document.querySelector('.ytSnackbarContainerHost').offsetHeight>0");
             await page.ExecuteScriptAsync("player.classList.remove('ad-showing');skip.replaceWith(skip.cloneNode(true));");
             await page.ExecuteScriptAsync("player.querySelector('button').onclick=()=>count++;player.classList.add('ad-showing');");
             await CheckPage(page,"Guard off removes observer","count===1");
             guard.Toggle(host,false);
             StoreOptions(host,false,new SiteOptions{ads=0});
             ApplyOptions(tab);
+            await RefreshPlayerFilters(tab);
             Expect(!ShouldFilter(tab,ad,Resource.Fetch,tab.Url),"Allow ads respects site preference");
             await CheckPage(page,"Allow ads leaves page alone","count===1&&!hiddenAd()");
-            await RefreshPlayerFilters(tab);
             loaded=new TaskCompletionSource<bool>();
             page.Reload();
             Expect(await loaded.Task,"Reload with ad exception");
             await CheckPage(page,"Allow ads keeps initial ad data",
                 "firstRead==='adPlacements,adSlots,playerAds,streamingData,videoDetails'");
+            await CheckPage(page,"Site exception disables scriptlets and cosmetics",
+                "firstShorts.entries.length===2 && document.getElementById('shopping-timely-shelf').offsetHeight>0");
             await page.ExecuteScriptAsync("skip.disabled=false;skip.hidden=false;player.classList.add('ad-showing');");
             StoreOptions(host,false,new SiteOptions{ads=1});
             ApplyOptions(tab);
             await CheckPage(page,"Guard re-enabled live","count===1&&hiddenAd()");
+            await RefreshPlayerFilters(tab);
+            loaded=new TaskCompletionSource<bool>();
+            page.Reload();
+            Expect(await loaded.Task,"Reload with Guard re-enabled");
+            await CheckPage(page,"Initial player and list filters run again after re-enabling Guard",
+                "firstRead==='streamingData,videoDetails' && firstShorts.entries.length===1 && hiddenAd()");
+            loaded=new TaskCompletionSource<bool>();
+            page.Navigate("https://www.youtube.com.other.test/watch?v=example");
+            Expect(await loaded.Task,"Unrelated domain loads");
+            await CheckPage(page,"No YouTube filters on a lookalike domain",
+                "firstShorts.entries.length===2 && firstRead.includes('adPlacements') && !hiddenAd()");
+            loaded=new TaskCompletionSource<bool>();
+            page.Navigate(site+"/watch?v=second");
+            Expect(await loaded.Task,"Navigate back to YouTube in the same view");
+            await CheckPage(page,"New origin registration precedes the first page script",
+                "firstRead==='streamingData,videoDetails' && firstShorts.entries.length===1");
         }
     }
 }

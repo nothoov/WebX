@@ -2,9 +2,10 @@
 
 // Only the current tab's privacy context is kept here. Never persist file
 // names, paths, URLs or progress in browser storage.
-let shownDownloads=[],downloadLimit=2,downloadChunks=1;
+let shownDownloads=[],downloadLimit=2,downloadChunks=1,downloadBandwidth=0;
 function syncDownloads(){
     shownDownloads=[];
+    speedHistory=[];
     downloadBadge(0);
     send('download',{field:'list'});
 }
@@ -19,11 +20,13 @@ function downloadBadge(count){
 function transferActive(file){
     return ['queued','waiting','running','paused','retry','finalizing','review'].includes(file.status);
 }
-function receiveDownloads({tab,privateTab,items,limit,chunkLimit}){
+function receiveDownloads({tab,privateTab,items,limit,chunkLimit,bandwidth}){
     if(tab!==active.id||!!active.hidden!==privateTab)return;
     shownDownloads=items;
     downloadLimit=limit||2;
     downloadChunks=chunkLimit||1;
+    downloadBandwidth=bandwidth||0;
+    sampleDownloadSpeed(items);
     downloadBadge(items.filter(transferActive).length);
     if(pane==='downloads')refreshDownloads();
 }
@@ -115,6 +118,7 @@ function bindBatchDownloads(){
         const value=Number($('dl-'+field).value)+Number(step.dataset.step);
         send('download',{id:active.id,field,value:String(value)});
     };
+    $('dl-bandwidth').onchange=e=>send('download',{id:active.id,field:'bandwidth',value:e.target.value});
     $('dl-start').onclick=()=>send('download',{field:'startAll'});
     $('dl-pause').onclick=()=>send('download',{field:'pauseAll'});
     $('dl-cancel').onclick=()=>$('dl-confirm').hidden=false;
@@ -164,7 +168,15 @@ function drawDownloads(box){
             <summary>${icon('SlidersHorizontal')}Connection settings${icon('ChevronDown')}</summary>
             ${connectionOption('limit','Files at once')}
             ${connectionOption('chunks','Chunks per file')}
-            <p>Limits apply as queued files start. Large files can use multiple connections on supported sites.</p>
+            <label data-option="bandwidth">Speed limit
+                <select id="dl-bandwidth" aria-describedby="dl-cap-note">
+                    <option value="0">Unlimited</option>
+                    ${[128,256,512,1024,2048,5120,10240,20480,51200,102400].map(kb=>
+                        `<option value="${kb}">${kb<1024?kb+' KB':kb/1024+' MB'}/s</option>`).join('')}
+                </select>
+            </label>
+            <p id="dl-cap-note">Only queued direct links share this limit. It excludes GoFile and website downloads.</p>
+            <p>New downloads use multiple chunks when the site supports them.</p>
         </details>
         <div id="dl-control" hidden>
             <div class="dl-bulk"><button id="dl-start">Start all</button><button id="dl-pause">Pause all</button><button id="dl-cancel">Cancel all</button></div>
@@ -221,14 +233,15 @@ function updateDownloadRow(row,file){
     const button=(action,label,symbol)=>`<button data-download="${action}" title="${label}" aria-label="${label}">${symbol||label}</button>`;
     const share=file.share&&goFileShare(file.shareUrl||'');
     const resolve=share&&file.resolve;
-    const progress=running||pending&&total>0;
+    const finishing=status==='finalizing'||status==='review';
+    const progress=running||pending&&!finishing&&total>0;
     if(row.dataset.status!==status||row.dataset.share!==(share||'')||row.dataset.resolve!==String(!!resolve)||
             row.dataset.progress!==String(progress)){
         row.dataset.progress=String(progress);
         row.dataset.status=status;
         row.dataset.share=share||'';
         row.dataset.resolve=String(!!resolve);
-        const primary=resolve||status==='finalizing'?'':status==='review'?button('review','Review'):
+        const primary=resolve||file.media||status==='finalizing'?'':status==='review'?button('review','Open browser downloads','Review'):
             running||status==='waiting'?button('pause','Pause'):pending?button('resume',status==='retry'?'Retry':status==='queued'?'Start':'Resume'):
             status==='done'?button('reveal','Show in folder',icon('FolderOpen')):'';
         const secondary=pending?button('cancel','Cancel download',icon('X')):button('remove','Remove from list',icon('X'));
@@ -254,8 +267,10 @@ function updateDownloadRow(row,file){
     }
     if(origin.textContent!==source)origin.textContent=source;
     const metrics=[];
-    if(resolve)metrics.push(detail||'Choose files from this GoFile share');
+    if(file.media)metrics.push(detail);
+    else if(resolve)metrics.push(detail||'Choose files from this GoFile share');
     else if(status==='queued'||status==='waiting')metrics.push(status==='queued'?'Queued':'Waiting for a slot');
+    else if(finishing)metrics.push(status==='review'?'Waiting for browser confirmation':'Finishing…',downloadSize(bytes)+' received');
     else if(pending){
         const bar=row.querySelector('progress');
         if(total>0&&bar){
@@ -265,9 +280,7 @@ function updateDownloadRow(row,file){
             bar?.removeAttribute('value');
             metrics.push(downloadSize(bytes));
         }
-        if(status==='review')metrics.unshift(share?'Waiting for GoFile to finish':'Check browser downloads for a prompt');
-        else if(status==='finalizing'||(running&&total>0&&bytes>=total))metrics.unshift('Finishing…');
-        else if(running){
+        if(running){
             if(file.chunks>1)metrics.push(file.chunks+' chunks');
             if(speed>0){
                 metrics.push(downloadSize(speed)+'/s');
@@ -285,19 +298,21 @@ function updateDownloadRow(row,file){
 function refreshDownloads(){
     if(!$('downloads-view'))return;
     const pending=shownDownloads.filter(transferActive),finished=shownDownloads.filter(f=>!transferActive(f));
-    const running=pending.filter(f=>['running','finalizing','review'].includes(f.status)).length;
-    $('dl-control').hidden=!pending.length;
-    if(!pending.length)$('dl-confirm').hidden=true;
+    const running=pending.filter(f=>f.status==='running').length;
+    $('dl-control').hidden=!pending.length||pending.length===1&&['review','finalizing'].includes(pending[0].status);
+    if($('dl-control').hidden)$('dl-confirm').hidden=true;
     for(const [field,value,max] of [['limit',downloadLimit,10],['chunks',downloadChunks,8]]){
         const el=$('dl-'+field);
         if(el.value!==String(value))el.value=value;
         el.previousElementSibling.disabled=value<=1;
         el.nextElementSibling.disabled=value>=max;
     }
-    $('dl-status').textContent='Queue · '+running+' active · '+(pending.length-running)+' pending';
+    const cap=$('dl-bandwidth');
+    if(cap.value!==String(downloadBandwidth))cap.value=downloadBandwidth;
+    $('dl-status').textContent=['Queue',running&&running+' active',pending.length>running&&(pending.length-running)+' pending'].filter(Boolean).join(' · ');
     $('dl-start').disabled=!pending.some(f=>!f.resolve&&['queued','paused','retry'].includes(f.status));
     $('dl-start').textContent=pending.some(f=>!f.resolve&&f.status==='queued')?'Start all':'Resume all';
-    $('dl-pause').disabled=!pending.some(f=>['running','waiting'].includes(f.status));
+    $('dl-pause').disabled=!pending.some(f=>!f.media&&['running','waiting'].includes(f.status));
     $('dl-empty').hidden=!!shownDownloads.length;
     for(const [id,files] of [['dl-pending',pending],['dl-finished',finished]]){
         const section=$(id),list=section.lastElementChild;

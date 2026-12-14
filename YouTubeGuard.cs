@@ -14,6 +14,26 @@ namespace WebX
             return Array.IndexOf(YouTubeHosts,host)>=0;
         }
 
+        // The packaged privileged rules target only the desktop and TV
+        // YouTube origins. List domain matches can include subdomains.
+        static bool AllowSiteScriptlets(string origin,string host)
+        {
+            if(host!="youtube.com" && !host.EndsWith(".youtube.com",StringComparison.Ordinal))return true;
+            return origin=="https://"+host && (IsYouTubeHost(host) || host=="music.youtube.com" || host=="tv.youtube.com");
+        }
+
+        static bool YouTubePlayback(string host,string request,CoreWebView2WebResourceContext context)
+        {
+            if(!IsYouTubeHost(host) || (context!=CoreWebView2WebResourceContext.Media &&
+                context!=CoreWebView2WebResourceContext.TextTrack && context!=CoreWebView2WebResourceContext.Fetch &&
+                context!=CoreWebView2WebResourceContext.XmlHttpRequest))return false;
+            Uri uri;
+            if(!Uri.TryCreate(request,UriKind.Absolute,out uri) || uri.Scheme!="https" ||
+                !uri.IsDefaultPort || uri.UserInfo.Length!=0)return false;
+            if(uri.Host==host)return uri.AbsolutePath=="/youtubei/v1/player" || uri.AbsolutePath=="/api/timedtext";
+            return uri.Host.EndsWith(".googlevideo.com",StringComparison.Ordinal) && uri.AbsolutePath=="/videoplayback";
+        }
+
         // Apply the player rule before YouTube reads the first response and
         // when it switches videos without a page load. No extra network reads,
         // buffering, stream rewrites or changes to the site's media controls.
@@ -73,10 +93,14 @@ namespace WebX
 
         async Task RefreshPlayerFilters(Tab tab)
         {
-            if(!IsYouTubeHost(Protection.Host(tab.Url)))return;
-            // Other tabs can visit YouTube without creating a new WebView.
-            var profiles=tabs.Where(t=>t.Private==tab.Private && t.Core!=null).ToArray();
-            await Task.WhenAll(profiles.Select(t=>PreparePlayerFilter(t,t.View)));
+            if(IsYouTubeHost(Protection.Host(tab.Url)))
+            {
+                // Register the initial response handler before list scriptlets,
+                // including in other tabs that may later navigate to YouTube.
+                var profiles=tabs.Where(t=>t.Private==tab.Private && t.Core!=null).ToArray();
+                await Task.WhenAll(profiles.Select(t=>PreparePlayerFilter(t,t.View)));
+            }
+            await RefreshPageFilters(tab);
         }
 
         // A domain list cannot separate an ad from the site itself. Match

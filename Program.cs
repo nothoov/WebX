@@ -11,9 +11,9 @@ using Microsoft.Web.WebView2.Core;
 [assembly: AssemblyProduct("WebX")]
 [assembly: AssemblyTitle("WebX")]
 [assembly: AssemblyDescription("WebX Browser for Windows x64")]
-[assembly: AssemblyInformationalVersion("0.2.3")]
-[assembly: AssemblyVersion("0.2.3.0")]
-[assembly: AssemblyFileVersion("0.2.3.0")]
+[assembly: AssemblyInformationalVersion("0.2.4")]
+[assembly: AssemblyVersion("0.2.4.0")]
+[assembly: AssemblyFileVersion("0.2.4.0")]
 
 namespace WebX
 {

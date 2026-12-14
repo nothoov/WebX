@@ -8,11 +8,15 @@ permissions:
 jobs:
   windows:
     runs-on: windows-2025
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+
+      - name: Select stable x64 Rust for Guard
+        shell: pwsh
+        run: rustup default stable-x86_64-pc-windows-msvc
 
       - name: Build and test WebX
         shell: pwsh

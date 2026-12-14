@@ -1,31 +1,51 @@
 'use strict';
 
 function volumeBox(){
+    const menu=pane==='hub';
+    const nudge=(step,label,glyph)=>`<button class="btn" data-gain-step="${step}" title="${label}" aria-label="${label}">${icon(glyph)}</button>`;
     return `<div class="sound">
-        <div class="line">${icon('AudioLines')}<b><span>Tab volume</span><span>Volume</span></b>
-            <button id="level" aria-label="Reset tab volume to 100%" title="Reset to 100%">${state.gain}%</button>
+        <div class="line">${icon('Volume2')}<b><span>Tab volume</span><span>Volume</span></b>
+            ${menu?`<button id="hub-eq" class="${state.eqEnabled?'on':''}" title="Open equalizer" aria-label="Open equalizer, currently ${state.eqEnabled?'on':'off'}">EQ</button>`:''}
+            <button id="level" title="Reset to 100%"><span>${state.gain}%</span>${menu?'':icon('Undo2')}</button>
         </div>
-        <input type="range" id="gain" min="0" max="300" step="5" value="${state.gain}" aria-label="Tab volume" list="steps">
-        <datalist id="steps"><option value="100"></option></datalist>
-        <div class="scale" aria-hidden="true"><span>Mute</span><span>100%</span><span>300%</span></div>
+        <div class="gain-controls">
+            ${menu?'':nudge(-5,'Lower volume by 5%','Minus')}
+            <div class="gain-track">
+                <input type="range" id="gain" min="0" max="300" step="1" value="${state.gain}" aria-label="Tab volume" list="steps">
+                <datalist id="steps"><option value="100"></option></datalist>
+                <div class="scale" aria-hidden="true"><span>Mute</span><span>100%</span><span>200%</span><span>300%</span></div>
+            </div>
+            ${menu?'':nudge(5,'Raise volume by 5%','Plus')}
+        </div>
     </div>`;
 }
-function linkGain(){
+function displayGain(value){
+    const slider=$('gain'),level=$('level');
+    const label=value+'%';
+    slider.value=value;
+    level.firstElementChild.textContent=label;
+    level.setAttribute('aria-label','Volume '+label+', reset to 100%');
+    slider.setAttribute('aria-valuetext',label);
+    slider.style.setProperty('--fill',value/3+'%');
+    for(const b of document.querySelectorAll('[data-gain-step]'))
+        b.disabled=slider.value===(+b.dataset.gainStep<0?slider.min:slider.max);
+}
+function linkGain(onChange){
     const slider=$('gain');
-    if(!slider)return;
-    const display=()=>{
-        $('level').textContent=slider.value+'%';
-        slider.setAttribute('aria-valuetext',slider.value+'%');
-        slider.style.setProperty('--fill',slider.value/3+'%');
-    };
-    display();
+    displayGain(state.gain);
     slider.oninput=()=>{
-        display();
-        send('gain',{id:active.id,index:+slider.value});
-        if ($('direct-area') && +slider.value !== 100) $('direct-area').hidden=false;
+        state.gain=+slider.value;
+        displayGain(state.gain);
+        send('gain',{id:active.id,index:state.gain});
+        onChange?.();
     };
-    slider.onchange=()=>{if(pane==='audio'&&active.url)send('mediaInfo')};
-    $('level').onclick=()=>{slider.value=100;slider.oninput();slider.onchange()};
+    slider.onchange=onChange;
+    $('level').onclick=()=>{slider.value=100;slider.oninput()};
+    for(const b of document.querySelectorAll('[data-gain-step]'))b.onclick=()=>{
+        slider.value=slider.valueAsNumber+Number(b.dataset.gainStep);
+        slider.oninput();
+        if(b.disabled)slider.focus();
+    };
 }
 
 function syncZoom(){
@@ -80,6 +100,7 @@ function drawHub(box){
         </div>
         ${active.url?item('Search','Find in page','data-cmd="find"','Ctrl+F')+item('Printer','Print','data-cmd="print"','Ctrl+P')+item('Share2','Save and share','data-pane="share"',icon('ChevronRight'))+'<hr>':''}
         ${item('Gauge','Memory saver','data-pane="memory"',['Off','Balanced','Maximum'][prefs.memory])}
+        ${active.url?item('Columns2','Split view','data-pane="split"',state.sideTab?'On':icon('ChevronRight')):''}
         ${item('Eraser','Delete browsing data','data-pane="erase"','Ctrl+Shift+Del')}
         ${item('SlidersHorizontal','More tools','data-pane="tools"',icon('ChevronRight'))}
         </div>
@@ -88,6 +109,7 @@ function drawHub(box){
             <button title="Close this WebX window" data-cmd="quit">Exit</button>
         </div>`;
     linkGain();
+    $('hub-eq').onclick=()=>{show('audio');$('eq-toggle').focus()};
     syncZoom();
     syncGuardSummary();
 }
@@ -149,17 +171,218 @@ function updateGuardCount(){
     }
 }
 
+const eqFrequencies=[60,250,1000,4000,12000];
+const eqPresets={
+    Flat:[0,0,0,0,0],
+    'Bass boost':[6,3,0,0,0],
+    'Clear speech':[-4,-2,2,4,1],
+    Warm:[3,2,0,-1,-2],
+    Bright:[-2,-1,0,2,4]
+};
+function equalizerBox(){
+    return `<div class="line eq-heading">${icon('SlidersHorizontal')}
+        <b><label for="eq-toggle">Equalizer</label></b>
+        <button class="switch" id="eq-toggle" role="switch" aria-checked="${!!state.eqEnabled}" aria-controls="eq-controls"></button>
+    </div>
+    <div id="eq-controls" ${state.eqEnabled?'':'hidden'}>
+        <div class="eq-actions">
+            <select id="eq-preset" aria-label="Equalizer preset">
+                ${Object.keys(eqPresets).map(name=>`<option>${name}</option>`).join('')}
+                <option disabled>Custom</option>
+            </select>
+            <button id="eq-reset" aria-label="Reset equalizer to flat">${icon('Undo2')} Reset</button>
+        </div>
+        <div id="eq-bands" role="group" aria-label="Equalizer bands, minus 12 to plus 12 decibels">
+            ${eqFrequencies.map(hz=>`<div class="eq-band">
+                <span aria-hidden="true"></span>
+                <input type="range" min="-12" max="12" step="1" data-hz="${hz}" aria-label="${hz} Hz" aria-orientation="vertical" list="eq-flat">
+                <span aria-hidden="true">${hz<1000?hz+' Hz':hz/1000+' kHz'}</span>
+            </div>`).join('')}
+        </div>
+        <datalist id="eq-flat"><option value="0"></option></datalist>
+    </div>`;
+}
+function eqName(bands){
+    return Object.keys(eqPresets).find(name=>eqPresets[name].every((db,i)=>db===bands[i]))||'Custom';
+}
+function displayEqualizer(enabled,bands){
+    $('eq-controls').hidden=!enabled;
+    $('eq-toggle').setAttribute('aria-checked',String(enabled));
+    $('eq-preset').value=eqName(bands);
+    $('eq-bands').querySelectorAll('input').forEach((slider,i)=>{
+        const db=bands[i],value=(db>0?'+':'')+db+' dB';
+        if(slider.previousElementSibling.textContent===value)return;
+        slider.value=db;
+        slider.setAttribute('aria-valuetext',value);
+        slider.previousElementSibling.textContent=value;
+        slider.style.setProperty('--position',(12-db)/24*100+'%');
+    });
+}
+function eqLevels(){
+    return Array.from($('eq-bands').querySelectorAll('input'),slider=>+slider.value);
+}
+function linkEqualizer(onChange){
+    const controls=$('eq-controls'),preset=$('eq-preset');
+    function apply(bands,enabled=true){
+        displayEqualizer(enabled,bands);
+        state.eqEnabled=enabled;
+        state.bands=bands;
+        send('eq',{id:active.id,eqEnabled:enabled,bands});
+        onChange();
+    }
+    displayEqualizer(!!state.eqEnabled,state.bands||eqPresets.Flat);
+    $('eq-toggle').onclick=()=>apply(eqLevels(),controls.hidden);
+    preset.onchange=()=>apply(eqPresets[preset.value]);
+    $('eq-reset').onclick=()=>apply(eqPresets.Flat);
+    for(const slider of $('eq-bands').querySelectorAll('input'))slider.oninput=()=>apply(eqLevels());
+}
+function audioOptions(){
+    return `<details class="audio-option" id="delay-controls">
+        <summary class="line">${icon('Clock3')}<b>Audio delay</b><small id="delay-value"></small>${icon('ChevronDown')}</summary>
+        <div class="delay-row">
+            <input id="delay" type="range" min="0" max="1000" step="10" aria-label="Audio delay" aria-describedby="delay-help">
+            <button id="delay-reset" aria-label="Reset audio delay to zero">${icon('Undo2')} Reset</button>
+        </div>
+        <p id="delay-help">If sound comes before the picture, delay it by up to one second.</p>
+    </details>
+    <details class="audio-option" id="audio-site" hidden>
+        <summary class="line">${icon('Save')}<b>Site preset</b><small id="site-preset-status"></small>${icon('ChevronDown')}</summary>
+        <div id="audio-origin" dir="ltr"></div>
+        <p id="audio-preview"></p>
+        <div class="audio-actions">
+            <button id="site-apply" aria-describedby="audio-preview"></button>
+            <button id="site-save">Save preset</button>
+            <button id="site-forget">Forget</button>
+        </div>
+    </details>`;
+}
+function displayDelay(ms){
+    $('delay').value=ms;
+    $('delay').setAttribute('aria-valuetext',ms+' milliseconds');
+    $('delay-value').textContent=ms+' ms';
+}
+function linkDelay(onChange){
+    const delay=$('delay');
+    displayDelay(state.delayMs||0);
+    delay.oninput=()=>{
+        state.delayMs=+delay.value;
+        displayDelay(state.delayMs);
+        send('delay',{id:active.id,index:state.delayMs});
+        onChange();
+    };
+    $('delay-reset').onclick=()=>{delay.value=0;delay.oninput()};
+}
+function audioOrigin(){
+    return active.hidden||state.privateWindow||active.busy?'':permissionOrigin();
+}
+function readSiteAudio(key){
+    const saved=read(key,null);
+    if(!saved)return null;
+    const {gain,eqEnabled,bands,delayMs}=saved;
+    const inRange=(n,min,max)=>Number.isInteger(n)&&n>=min&&n<=max;
+    if(!inRange(gain,0,300)||typeof eqEnabled!=='boolean'||!Array.isArray(bands)||
+        bands.length!==5||!bands.every(db=>inRange(db,-12,12))||!inRange(delayMs,0,1000)||delayMs%10)return null;
+    return {gain,eqEnabled,bands,delayMs};
+}
+// Saved settings belong to one exact origin. Preview them before applying,
+// even on a return visit, so a page can never turn up the volume on its own.
+function syncAudioSite(refresh=false){
+    const site=$('audio-site');
+    if(!site)return;
+    const origin=audioOrigin();
+    if(!refresh&&site.dataset.origin===origin)return;
+    if(site.dataset.origin!==origin){
+        site.open=false;
+        delete site.dataset.applying;
+    }
+    site.dataset.origin=origin;
+    site.hidden=!origin;
+    $('audio-origin').textContent=origin;
+    const key='audioSite:'+origin;
+    const saved=origin?readSiteAudio(key):null;
+    const apply=$('site-apply'),store=$('site-save'),forget=$('site-forget');
+    $('site-preset-status').textContent=saved?'Saved':'';
+    $('audio-preview').textContent=saved?
+        saved.gain+'% volume · '+(saved.eqEnabled?eqName(saved.bands):'EQ off')+' · '+saved.delayMs+' ms delay':
+        'Save volume, EQ and delay for this site. Choose when to apply them.';
+    apply.hidden=forget.hidden=!saved;
+    apply.textContent=saved?'Apply '+saved.gain+'%':'';
+    store.textContent=saved?'Update':'Save preset';
+    store.setAttribute('aria-label',saved?'Update site preset with current settings':'Save preset for this site');
+    function current(){
+        if(!origin||origin!==audioOrigin()||!site.isConnected)return false;
+        if(JSON.stringify(saved)===JSON.stringify(readSiteAudio(key)))return true;
+        syncAudioSite(true);
+        toast('The site preset changed. Review it and try again.');
+        return false;
+    }
+    store.onclick=()=>{
+        if(!current())return;
+        const settings={gain:+$('gain').value,eqEnabled:!$('eq-controls').hidden,bands:eqLevels(),delayMs:+$('delay').value};
+        if(!save(key,settings))return;
+        syncAudioSite(true);
+        toast('Site preset saved');
+    };
+    apply.onclick=()=>{
+        if(!saved||!current())return;
+        site.dataset.applying=origin;
+        send('applyAudio',{id:active.id,url:origin,...saved});
+    };
+    forget.onclick=()=>{
+        if(!saved||!current())return;
+        try{localStorage.removeItem(key)}
+        catch{toast('WebX couldn’t remove the site preset.');return}
+        syncAudioSite(true);
+        store.focus();
+        toast('Site preset removed');
+    };
+}
+window.addEventListener('storage',e=>{
+    if(pane==='audio'&&(!e.key||e.key==='audioSite:'+audioOrigin()))syncAudioSite(true);
+});
+function audioApplied({id,url,ok,gain,eqEnabled,bands,delayMs}){
+    const site=$('audio-site');
+    if(!site||active.id!==id||site.dataset.applying!==url||url!==audioOrigin())return;
+    delete site.dataset.applying;
+    if(!ok){toast('Couldn’t apply the preset. Wait for the page to finish loading.');return}
+    Object.assign(state,{gain,eqEnabled,bands,delayMs});
+    displayGain(gain);
+    displayEqualizer(eqEnabled,bands);
+    displayDelay(delayMs);
+    send('mediaInfo');
+    toast('Site preset applied at '+gain+'%');
+}
+function audioAdjusted(){
+    return +$('gain').value!==100||+$('delay').value>0||!$('eq-controls').hidden&&eqLevels().some(Boolean);
+}
 function drawAudio(box){
-    box.innerHTML=volumeBox()+`<p>Click the percentage to reset. Some players control their own volume. High gain can distort sound.</p>`+
+    box.innerHTML=volumeBox()+equalizerBox()+audioOptions()+
+        (active.url?`<p>Some players limit boost. High volume can distort sound.</p>`:
+        `<p>These settings apply to media you open in this tab.</p>`)+
         (active.url?`<hr><div class="line playback-heading"><b>Playback</b><button class="btn" title="Refresh video details" data-cmd="mediaInfo">${icon('RotateCw')}</button></div>
             <div class="play-info" id="play-info" role="status">Checking for video…</div>
+            ${item('AppWindow','<span id="pip-label">Open mini player</span>','id="mini-player" title="Picture in picture" hidden')}
             ${item('AudioLines','Resync playback','data-cmd="resync"','Ctrl+Shift+Y')}
-            <p>A short seek can bring audio and video back in sync, even in fullscreen.</p>
-            <div id="direct-area" hidden><hr><p>Reload at 100% to bypass WebX audio processing. You may lose your place.</p>
+            <div id="direct-area" hidden><hr><p>Reload at 100% with EQ and delay off. You may lose your place.</p>
             <button class="secondary" id="direct-audio">Reload with direct audio</button></div>
             <hr>${item('Monitor','Hardware acceleration','id="graphics-link"',icon('ChevronRight'))}`:'');
-    linkGain();
+    const direct=$('direct-area');
+    let refresh;
+    // Inspect the video and its frames once the live controls settle.
+    const onChange=()=>{
+        if(!direct)return;
+        delete $('audio-site').dataset.applying;
+        if(audioAdjusted())direct.hidden=false;
+        clearTimeout(refresh);
+        refresh=setTimeout(()=>{if(direct.isConnected)send('mediaInfo')},180);
+    };
+    linkGain(onChange);
+    linkEqualizer(onChange);
+    linkDelay(onChange);
+    syncAudioSite();
+    $('gain').focus({preventScroll:true});
     if (active.url) {
+        $('mini-player').onclick=()=>send('pip',{id:active.id});
         $('direct-audio').onclick=()=>{send('directAudio',{id:active.id});show('')};
         $('graphics-link').onclick=()=>navigateSettings('webx://settings/system');
         send('mediaInfo');
@@ -175,6 +398,8 @@ function extraPane(box){
     case 'audio':drawAudio(box);break;
     case 'share':
         box.innerHTML=item('Save','Save page as…','data-cmd="save"','Ctrl+S')+item('Copy','Copy link','data-cmd="copyUrl"')+item('Link','Copy clean link','id="clean"')+item('Star','<span id="share-bookmark-label"></span>','id="savestar"','Ctrl+D');
+        box.insertAdjacentHTML('beforeend','<hr><h3>Media on this page</h3>'+item('Download','Save video as MP4…','data-format="mp4"')+item('AudioLines','Save audio as MP3…','data-format="mp3"')+'<p>For public media you have permission to save. Protected and signed-in players may be unavailable.</p>');
+        for(const b of box.querySelectorAll('[data-format]'))b.onclick=()=>{show('');send('mediaFile',{field:b.dataset.format,id:active.id})};
         mark();
         $('clean').onclick=()=>{send('copyClean',{value:active.url});show('')};
         $('savestar').onclick=star;break;
@@ -182,7 +407,8 @@ function extraPane(box){
         box.innerHTML=`
           ${item('Search','Search tabs','data-pane="tabsearch"','Ctrl+Shift+A')}
           ${item('EyeOff','New private tab','data-cmd="private"')}
-          ${item('Undo2','Reopen closed tab','data-cmd="reopen"','Ctrl+Shift+T')}
+          ${active.hidden?'':item('FolderOpen','Tab groups and recently closed','data-pane="library"',icon('ChevronRight'))}
+          ${active.hidden||!prefs.saveHistory?'':item('Undo2','Reopen closed tab','data-cmd="reopen"','Ctrl+Shift+T')}
           ${item('SquarePen','Name this window','id="rename"')}
           <hr>${toggle('Vertical tabs','side',prefs.side)}
           ${item('Gauge','Performance','data-pane="memory"')}
@@ -200,22 +426,20 @@ function extraPane(box){
             };
         };
         break;
-    case 'tabsearch':
-    case 'tasks':{
-        const tasks=pane==='tasks';
-        box.innerHTML=tasks?'<p>Memory committed by each tab’s main renderer. Shared renderers may appear more than once.</p><div id="tablist"></div><button class="secondary" data-cmd="stats">Refresh</button>':'<input id="tabfilter" class="field" placeholder="Find a tab" aria-label="Find a tab"><div id="tablist"></div>';
-        if(tasks)send('stats');
+    case 'tasks':drawTasks(box);break;
+    case 'tabsearch':{
+        box.innerHTML='<input id="tabfilter" class="field" placeholder="Find a tab" aria-label="Find a tab"><div id="tablist"></div>';
         function list(){
             const q=$('tabfilter')?.value.trim().toLowerCase()||'';
-            const matches=state.tabs.filter(t=>(tasks||t.hidden===active.hidden) &&
+            const matches=state.tabs.filter(t=>t.hidden===active.hidden &&
                 (t.title+' '+t.url).toLowerCase().includes(q));
             $('tablist').innerHTML=matches.map(t=>`<div class="record">
                 <button class="item" data-wake="${t.id}">${icon(t.hidden?'EyeOff':t.sleeping?'Moon':'Globe')}
-                    <span class="ell">${esc(t.title)}<small id="mem${t.id}">${tasks?'…':esc(t.url)}</small></span>
+                    <span class="ell">${esc(t.title)}<small>${esc(t.url)}</small></span>
                 </button><button class="btn" data-end="${t.id}" title="Close tab">${icon('X')}</button>
                 </div>`).join('')||'<p>No matching tabs</p>';
         }
-        if(!tasks){
+        {
             const input=$('tabfilter');
             input.oninput=list;
             function move(e){
@@ -238,7 +462,9 @@ function extraPane(box){
     }
     case 'filters':
         box.innerHTML=`<h3>Domain list</h3><div class="guardstat">${icon('ListFilter')}<span>HaGeZi Multi NORMAL<br>${state.rules.toLocaleString()} domains</span></div>
-        <p>WebX checks requests on this device. Updating downloads the latest domain list from GitHub.</p>
+        <p>Update the domain list from GitHub.</p>
+        <div class="guardstat">${icon('ShieldCheck')}<span>Network and page filters<br>${state.engineRules?state.engineRules.toLocaleString()+' rules':'Engine unavailable'}</span></div>
+        <p>WebX updates these filters with the browser.</p>
         <button class="primary" data-cmd="update" ${state.updating?'disabled':''}>${state.updating?'Updating…':'Update filter list'}</button><hr>${item('ShieldCheck','WebX Guard','data-pane="guard"')}`;break;
     case 'erase':
         box.innerHTML=`<p>Choose what to clear from regular browsing. This affects all sites.</p>
@@ -258,7 +484,9 @@ function extraPane(box){
 
 function playbackReport({id,video,adjusted}){
     if (pane!=='audio'||active.id!==id||!$('play-info'))return;
-    $('direct-area').hidden=!adjusted && +$('gain').value===100;
+    $('direct-area').hidden=!adjusted&&!audioAdjusted();
+    $('mini-player').hidden=!video?.canPip&&!video?.pip;
+    $('pip-label').textContent=video?.pip?'Exit mini player':'Open mini player';
     const box=$('play-info');
     if (!video) {
         box.textContent='No video detected. Start playback and refresh to check again.';

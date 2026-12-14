@@ -38,6 +38,10 @@ namespace WebX
                 t.PlayerFilter=null;
                 await PreparePlayerFilter(t,view);
                 if (view.IsDisposed || view!=t.View || IsDisposed) return;
+                await PreparePageFilter(t, view, t.Url);
+                if (view.IsDisposed || view!=t.View || IsDisposed) return;
+                await view.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(VideoMenuScript);
+                if (view.IsDisposed || view!=t.View || IsDisposed) return;
                 t.Ready = true;
                 Connect(t, view);
                 LowerTarget(t);
@@ -65,8 +69,17 @@ namespace WebX
             string loadedRoute=null, pendingTitle=null;
             DateTime changedAt = DateTime.MinValue;
             ConnectAudio(t, view);
+            view.Disposed += (s,e) => {
+                if (t.Filter.View != view) return;
+                t.Filter.Revision++;
+                t.Filter.View = null;
+                t.Filter.Rules = null;
+                t.Filter.Pending = null;
+            };
             core.DOMContentLoaded += (s,e) => {
-                if (t.View==view && e.NavigationId==t.Navigation) UpdateYouTubeGuard(t);
+                if (t.View!=view || e.NavigationId!=t.Navigation) return;
+                UpdateYouTubeGuard(t);
+                ApplyPageFilter(t,view,e.NavigationId);
             };
             core.ContainsFullScreenElementChanged += (s,e) => Later(() => {
                 if (IsDisposed || t != active || view != t.View || t.Core == null) return;
@@ -80,13 +93,18 @@ namespace WebX
             ApplyPrefs(t,true);
             view.KeyDown += KeysDown;
             view.Enter += (s,e) => {
+                if (t==sideTab && view==t.View && view.Visible && !full) SelectTab(t);
                 if (t != active || view != t.View) return;
                 DismissContext();
                 HideSuggestions();
                 Send(new { kind="pageFocus", id=t.Id, pointer=Control.MouseButtons!=MouseButtons.None });
             };
             view.GotFocus += (s,e) => { if (t == active && view == t.View) DismissContext(); };
-            core.ContextMenuRequested += (s,e) => DismissContext();
+            core.ContextMenuRequested += (s,e) => {
+                DismissContext();
+                try { if(view==t.View)MediaMenu(t,e); }
+                catch(Exception){ /* Keep the default menu available if a frame disappears. */ }
+            };
             view.ZoomFactorChanged += (s,e) => dirty = true;
             core.NavigationStarting += (s,e) => {
                 if (t.View != view)
@@ -110,6 +128,7 @@ namespace WebX
                 if (Protection.Host(t.Url)!=Protection.Host(e.Uri)) Forget(t);
                 t.Url = e.Uri; t.Busy = true; dirty = true;
                 ApplyOptions(t);
+                QueuePageFilter(t,view,e.Uri);
             };
             core.SourceChanged += (s,e) => {
                 if (t.View != view) return;
@@ -150,7 +169,11 @@ namespace WebX
                 if (!Address.IsWeb(source)) return;
                 t.Url = source;
                 // A page restored by Back/Forward may skip DOMContentLoaded.
-                if (e.IsSuccess) UpdateYouTubeGuard(t);
+                if (e.IsSuccess)
+                {
+                    UpdateYouTubeGuard(t);
+                    ApplyPageFilter(t,view,e.NavigationId);
+                }
                 if (!e.IsSuccess || t.Private) return;
                 loadedRoute=HistoryRoute(source);
                 pendingTitle=null;
@@ -214,8 +237,7 @@ namespace WebX
                     var from = Protection.Host(origin);
                     previousBeacon = from.Length != 0 && from == Protection.Host(previousPage) && from != Protection.Host(t.Url);
                 }
-                if (!ShouldFilter(t,request,e.ResourceContext,previousBeacon ? previousPage : t.Url)) return;
-                e.Response = env.CreateWebResourceResponse(null,403,"Blocked by WebX Guard","Cache-Control: no-store\r\nContent-Length: 0");
+                if (!FilterRequest(t,e,previousBeacon ? previousPage : t.Url)) return;
                 if (previousBeacon) return;
                 t.Hits++;
                 if (t.Domains.Count < 60) t.Domains.Add(Protection.Host(request));

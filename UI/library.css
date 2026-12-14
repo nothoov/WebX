@@ -1,0 +1,48 @@
+/* Tab groups and recently closed pages */
+#library,#tasks{font-size:13px}
+body.large :is(#library,#tasks){font-size:15px}
+.library-head,.library-actions,.library-row,.task-row{display:flex;align-items:center;gap:3px}
+.library-head{gap:8px;margin-bottom:8px}
+#new-group,.library-actions button{min-height:36px;padding:7px 12px;gap:7px;font-weight:550}
+#new-group{flex:1;color:var(--accent);background:var(--wash)}
+#new-group:hover{background:color-mix(in srgb,var(--accent) 21%,var(--panel-bg))}
+#library-message:empty{display:none}
+#library-message{overflow-wrap:anywhere}
+#library-list h3{color:var(--ink);font:inherit;font-weight:600;margin:15px 7px 5px}
+.library-open,.task-tab{
+    display:flex;align-items:center;justify-content:flex-start;gap:9px;
+    padding:9px 7px;text-align:left;flex:1;min-width:0;
+}
+.library-open svg{color:var(--accent);width:17px;height:17px}
+#recent .library-open svg{color:var(--mute)}
+.library-open span,.library-open small{display:block}
+.library-open small,.task-tab small{font-size:12px;color:var(--mute);margin-top:3px}
+:is(.library-row,.task-row) .btn{color:var(--mute);width:30px;height:32px}
+:is(.library-row,.task-row) .btn:hover:enabled{color:var(--accent)}
+#library-editor form{background:var(--inset);padding:11px;border-radius:11px}
+#library-editor strong{display:block;overflow-wrap:anywhere;font-weight:600;margin-bottom:9px}
+#library-editor #group-name{background:var(--panel-bg);font-size:inherit}
+.library-actions{justify-content:flex-end;margin-top:8px}
+#group-save{background:var(--wash);color:var(--accent)}
+#group-save:hover:enabled{background:var(--hover)}
+#content .group-choices label{
+    display:flex;align-items:center;gap:8px;min-height:32px;margin:0;padding:4px;
+    color:var(--ink);font:inherit;cursor:pointer;border-radius:6px;
+}
+#content .group-choices label:hover{background:var(--hover)}
+.group-choices input{width:15px;height:15px;cursor:pointer}
+.group-choices small{white-space:nowrap;color:var(--mute);margin-left:auto}
+#group-pages{max-height:min(34vh,240px);overflow:auto;scrollbar-width:thin;border-top:1px solid var(--line);padding-top:3px}
+.group-choices>label{margin-bottom:4px;font-weight:500}
+
+/* Each bar uses the largest visible renderer as its scale. */
+#tasks>.line{padding-right:0}
+.task-row+.task-row{border-top:1px solid var(--line)}
+.task-tab{flex-direction:column;align-items:stretch;gap:0;padding-block:10px}
+.task-tab small{display:flex;align-items:center;justify-content:space-between;gap:5px;flex-wrap:wrap}
+.task-state{color:var(--accent)}
+.task-state:empty{display:none}
+.task-tab meter{appearance:none;width:100%;height:5px;margin-top:7px}
+.task-tab meter::-webkit-meter-bar{border:none;border-radius:4px;background:var(--line)}
+.task-tab meter::-webkit-meter-optimum-value{background:var(--accent);border-radius:4px}
+@media(forced-colors:active){.task-tab meter{appearance:auto}}

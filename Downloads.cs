@@ -31,6 +31,7 @@ namespace WebX
             public WebView2 View;
             public CoreWebView2DownloadOperation Operation;
             public DirectDownload Direct;
+            public MediaDownload Media;
             public GoFileView ShareView;
             public long FinishingSince,FinishedOrder;
             public bool NeedsShareReview
@@ -43,7 +44,9 @@ namespace WebX
                 get
                 {
                     if(Status!="running" || Total<=0 || Bytes<Total)return Status;
-                    return Operation!=null && FinishingSince>0 && Stopwatch.GetTimestamp()-FinishingSince>5*Stopwatch.Frequency
+                    // A delay alone cannot tell us whether the browser has a prompt.
+                    // Offer its dialog only for a site download in this profile.
+                    return View!=null && FinishingSince>0 && Stopwatch.GetTimestamp()-FinishingSince>5*Stopwatch.Frequency
                         ? "review" : "finalizing";
                 }
             }
@@ -110,7 +113,9 @@ namespace WebX
                 op.StateChanged+=TransferChanged;
                 transfers.Insert(0,file);
                 t.Downloading++;
-                e.Handled=true;
+                // Leave the native dialog visible for executables and other
+                // active content so browser warnings are immediately accessible.
+                e.Handled=!DownloadSafety.IsActiveContent(Path.GetFileName(file.Path)??"");
                 // Wait for the WebView2 deferral and any Save As decision to finish.
                 transferTimer.Start();
                 Later(()=>{
@@ -174,6 +179,7 @@ namespace WebX
 
         void StopTransfer(Transfer file)
         {
+            if(file.Media!=null){file.Media.Stop.Cancel();return;}
             if (file.Operation!=null)
             {
                 try { if (file.Operation.State!=DownloadState.Completed) file.Operation.Cancel(); }
@@ -243,6 +249,7 @@ namespace WebX
             if (IsDisposed || transferTimer==null) return;
             foreach (var file in transfers)
             {
+                if(file.Media!=null){file.Detail=file.Media.Progress??file.Detail;continue;}
                 if (file.Direct!=null && file.Direct.ShareId==null && file.Status=="running")
                 {
                     file.Total=Interlocked.Read(ref file.Direct.Total);
@@ -278,6 +285,7 @@ namespace WebX
                         case DownloadState.Interrupted:
                             var reason=op.InterruptReason;
                             file.Speed=0;
+                            file.FinishingSince=0;
                             // A retained, paused share still owns its controller.
                             // Keep its place until a transfer slot opens.
                             if(file.ShareView!=null && file.Status=="waiting" && op.CanResume)break;
@@ -321,9 +329,10 @@ namespace WebX
             if (active==null || !ready || IsDisposed) return;
             Send(new {kind="transfers", tab=active.Id, privateTab=active.Private, limit=parallel[active.Private?1:0],
                 chunkLimit=chunkLimit[active.Private?1:0],
+                bandwidth=bandwidth[active.Private?1:0].Kilobytes,
                 items=transfers.Where(f=>f.Private==active.Private).Select(f=>new {
                     id=f.Id, name=f.Direct!=null && f.Status!="done" ? f.Direct.Name : Path.GetFileName(f.Path)??"Download", source=f.Source,
-                    share=f.Direct!=null && f.Direct.ShareId!=null,
+                    media=f.Media!=null, share=f.Direct!=null && f.Direct.ShareId!=null,
                     resolve=f.NeedsShareReview,
                     shareUrl=f.Direct!=null && f.Direct.ShareId!=null ? f.Direct.Link.AbsoluteUri : null,
                     package=f.Direct==null?null:f.Direct.Package, chunks=f.Direct==null?0:f.Direct.ActiveChunks,
@@ -337,12 +346,14 @@ namespace WebX
             if (action=="list") { if(transferTimer==null)SendDownloads();else RefreshDownloads(); return; }
             bool hidden=active.Private;
             if (action=="enqueue") { QueueLinks(id,hidden,package,request);return; }
-            if (action=="limit" || action=="chunks")
+            if (action=="limit" || action=="chunks" || action=="bandwidth")
             {
                 int count;
                 if(!Int32.TryParse(id,out count))return;
                 if(action=="limit")parallel[hidden?1:0]=Math.Max(1,Math.Min(10,count));
-                else chunkLimit[hidden?1:0]=Math.Max(1,Math.Min(8,count));
+                else if(action=="chunks")chunkLimit[hidden?1:0]=Math.Max(1,Math.Min(8,count));
+                else if(ValidBandwidth(count))bandwidth[hidden?1:0].Kilobytes=count;
+                else return;
                 if(!hidden)SaveDownloadLimits();
                 PumpQueue(hidden); SendDownloads(); return;
             }
@@ -366,18 +377,20 @@ namespace WebX
             }
             var file=transfers.FirstOrDefault(f=>f.Id==id && f.Private==active.Private);
             if (file==null) return;
-            if(action=="review" && file.Operation!=null)
+            if(action=="review" && file.View!=null)
             {
                 RefreshDownloads();
-                if(file.Operation==null)return;
-                if(file.ShareView!=null){Notify("GoFile is finishing this file. Use Open page if you need to retry.");return;}
-                var tab=tabs.FirstOrDefault(t=>t==file.Owner && t.View==file.View && t.Core!=null)
-                    ?? tabs.FirstOrDefault(t=>t.Private==hidden && t.Core!=null);
-                if(tab==null){Notify("Open a website in this window to view browser downloads.");return;}
+                if(file.DisplayStatus!="review")return;
+                // The dialog is profile-wide. Prefer a visible tab, then the
+                // retained controller if the last website has been closed.
+                var tab=active.Core!=null ? active : tabs.FirstOrDefault(t=>t.Private==hidden && t.Core!=null);
                 Shell("dismiss");
-                if(active!=tab)SelectTab(tab);
+                if(tab!=null && active!=tab)SelectTab(tab);
+                else if(manager){manager=false; LayoutContent();}
+                var owner=active;
                 Later(()=>{
-                    try { if(active==tab && tab.Core!=null)tab.Core.OpenDefaultDownloadDialog(); }
+                    if(active!=owner || file.View==null || file.Private!=active.Private)return;
+                    try { (active.Core??file.View.CoreWebView2).OpenDefaultDownloadDialog(); }
                     catch(Exception){Notify("Browser download details are unavailable.");}
                 });
                 return;
@@ -397,6 +410,7 @@ namespace WebX
 
         void TransferAction(Transfer file,string action)
         {
+            if(file.Media!=null){if(action=="cancel")file.Media.Stop.Cancel();return;}
             if (!file.Pending || (action=="pause" && file.Status=="running" && file.DisplayStatus!="running")) return;
             if (file.Direct!=null && file.Operation==null)
             {
@@ -444,6 +458,8 @@ namespace WebX
         // created only after the user explicitly starts a reviewed queue.
         readonly int[] parallel={2,2};
         readonly int[] chunkLimit={1,1};
+        readonly BandwidthLimiter[] bandwidth={new BandwidthLimiter(),new BandwidthLimiter()};
+        static bool ValidBandwidth(int kb) { return kb==0 || (kb>=128 && kb<=102400); }
         sealed partial class DirectDownload
         {
             public int Chunks=1;
@@ -678,7 +694,7 @@ namespace WebX
                         file.ETag=validator;
                         var buffer=new byte[65536];
                         int length;
-                        while((length=source.Read(buffer,0,buffer.Length))>0)
+                        while((length=file.Read(source,buffer,buffer.Length,token))>0)
                         {
                             token.ThrowIfCancellationRequested();
                             target.Write(buffer,0,length);
@@ -710,6 +726,7 @@ namespace WebX
         {
             var data=file.Direct;
             data.Chunks=chunkLimit[file.Private?1:0];
+            data.Limiter=bandwidth[file.Private?1:0];
             file.Status="running";file.Detail="";file.Speed=0;
             file.SampleBytes=file.Bytes;file.SampleAt=Stopwatch.GetTimestamp();
             var stop=new CancellationTokenSource();
@@ -770,6 +787,7 @@ namespace WebX
             transfers.RemoveAll(t=>t.Private);
             parallel[1]=2;
             chunkLimit[1]=1;
+            bandwidth[1].Kilobytes=0;
         }
 
         void DisposeDownloads()

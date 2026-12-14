@@ -1,8 +1,8 @@
 # Opt in on Windows after build.ps1 has populated its cache. No SDK download.
 # .\Tests\NativeDownloads.ps1 [-CacheDir <build.ps1 cache>]
-param([string]$CacheDir = "$PSScriptRoot\..\.build", [switch]$Chunked, [switch]$Queue, [switch]$GoFile, [switch]$YouTube, [switch]$Zoom)
+param([string]$CacheDir = "$PSScriptRoot\..\.build", [switch]$Chunked, [switch]$Queue, [switch]$GoFile, [switch]$YouTube, [switch]$Zoom, [switch]$Audio, [switch]$Media)
 $ErrorActionPreference = 'Stop'
-$suite = if ($Chunked) { 'ChunkedDownloads' } elseif ($Queue) { 'DownloadQueueTests' } elseif ($GoFile) { 'GoFileDownloads' } elseif ($YouTube) { 'YouTubeGuard' } elseif ($Zoom) { 'Zoom' } else { 'NativeDownloads' }
+$suite = if ($Chunked) { 'ChunkedDownloads' } elseif ($Queue) { 'DownloadQueueTests' } elseif ($GoFile) { 'GoFileDownloads' } elseif ($YouTube) { 'YouTubeGuard' } elseif ($Zoom) { 'Zoom' } elseif ($Audio) { 'Audio' } elseif ($Media) { 'Media' } else { 'NativeDownloads' }
 $root = (Get-Item -LiteralPath "$PSScriptRoot\..").FullName
 $cache = (Get-Item -LiteralPath $CacheDir).FullName
 $build = Get-Content -LiteralPath "$root\build.ps1" -Raw
@@ -23,6 +23,13 @@ try {
         '/r:System.Web.Extensions.dll','/r:System.Net.Http.dll','/r:System.Security.dll',
         '/r:System.IO.Compression.dll','/r:System.IO.Compression.FileSystem.dll',
         '/resource:Art\WebX.ico,icon','/resource:Rules\normal.txt.gz,rules','/resource:Audio.js,booster','/resource:Playback.js,playback')
+    if ($YouTube) {
+        if (!(Test-Path -LiteralPath "$cache\guard.dll.gz")) { throw 'Run build.ps1 to build WebX Guard first.' }
+        $argsList += "/resource:$cache\guard.dll.gz,guard.dll.gz",'/resource:GuardCosmetics.js,guard.cosmetics'
+        foreach ($asset in 'filters.txt.gz','trusted.txt.gz','resources.json.gz') {
+            $argsList += "/resource:Rules\Guard\$asset,$asset"
+        }
+    }
     foreach ($dll in 'Microsoft.Web.WebView2.Core','Microsoft.Web.WebView2.WinForms') {
         Copy-Item -LiteralPath "$scratch\sdk\lib\net462\$dll.dll" -Destination $scratch
         $argsList += "/r:$scratch\$dll.dll"

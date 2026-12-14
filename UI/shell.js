@@ -16,7 +16,9 @@ const defaults = [
     ['Gmail','https://mail.google.com/','gmail'],['Reddit','https://www.reddit.com/','reddit'],
     ['Spotify','https://open.spotify.com/','spotify']
 ];
-let shortcuts = read('shortcuts',defaults), bookmarks = read('bookmarks',[]), historyLog = read('history',[]);
+let shortcuts = read('shortcuts',defaults), bookmarks = read('bookmarks',[]);
+let recentVisits = read('history',[]), importedVisits = read('importedHistory',[]);
+let historyLog = combineVisits(recentVisits,importedVisits);
 let pane='', active={}, state={tabs:[]}, drag=null, toastTimer, lastTabs='', edit=-1, lastGuard='';
 let editing=false, shortcutOriginal=null, shortAddress=false;
 function updateAddressHint(){
@@ -88,7 +90,7 @@ function clock(){
     $('date').textContent=now.toLocaleDateString([], {weekday:'long',month:'long',day:'numeric'});
 }
 function drawTabs(){
-    const next=JSON.stringify([state.active,state.tabs]);
+    const next=JSON.stringify([state.active,state.sideTab,state.tabs]);
     if(next===lastTabs||drag!==null) return;
     lastTabs=next;
     $('tabtotal').textContent=state.tabs.length;
@@ -102,6 +104,7 @@ function drawTabs(){
             <button data-cmd="close" title="Close tab (Ctrl+W)" aria-label="Close tab ${esc(t.title)}">${icon('X')}</button>
         </div>`;
     }).join('');
+    if(state.sideTab)$('tabs').querySelector('[data-tab="'+state.sideTab+'"]')?.classList.add('paired');
     $('tabs').querySelector('.active')?.scrollIntoView({block:'nearest',inline:'nearest'});
 }
 function mark(){
@@ -144,9 +147,10 @@ function render(next){
     if(initial && next.startup)restoreStart();
     else if(!initial&&old!==state.tabs.map(t=>t.url).join(' '))saveSession();
     $('start').hidden=!!active.url;
-    document.querySelector('#toolbar [data-pane=audio]').classList.toggle('boost',state.gain!==100);
     const audioButton=document.querySelector('#toolbar [data-pane=audio]');
-    audioButton.title='Tab volume · '+state.gain+'%';
+    audioButton.classList.toggle('boost',state.gain!==100 || state.eqEnabled || !!state.delayMs);
+    audioButton.title='Tab volume · '+state.gain+'% · '+(state.eqEnabled?'EQ on':'EQ off')+(state.delayMs?' · '+state.delayMs+' ms':'');
+    if(pane==='audio')syncAudioSite();
     audioButton.setAttribute('aria-label',audioButton.title);
     $('private').hidden=!active.hidden;
     document.body.classList.toggle('is-private',active.hidden);
@@ -176,9 +180,13 @@ function render(next){
     // laid out underneath for the first frame after leaving a fullscreen video.
     document.body.classList.toggle('full',state.full&&!active.url);
     drawTabs();mark();
+    $('split-view').hidden=!state.sideTab;
+    $('split-view').classList.toggle('paired',!!state.sideTab);
     if(pane==='settings'){syncSettings();addressUI()}
     if(memoryChanged||pane==='filters'&&filterChanged||pane==='tasks'&&tabCount!==state.tabs.length)drawPane();
     if(pane==='hub')syncGuardSummary();
+    if(pane==='tasks')syncTasks();
+    if(pane==='split')drawSplit($('content'));
     if(pane==='tabsearch'&&tabCount!==state.tabs.length)$('tabfilter').oninput();
     if(pane==='guard'){
         const key=JSON.stringify([state.enabled,state.rules,state.hits,state.updating,state.host,state.domains,state.options]);
@@ -217,12 +225,13 @@ const panes = {
     hub:['LayoutGrid','WebX'],tools:['SlidersHorizontal','More tools'],tasks:['Monitor','Task manager'],filters:['ListFilter','Filter lists'],
     engines:['Search','Search engines and site search'],emoji:['Sparkles','Emoji'],share:['Share2','Save and share'],
     tabsearch:['Search','Search tabs'],audio:['AudioLines','Audio boost'],erase:['Eraser','Delete browsing data'],
+    split:['Columns2','Split view'],library:['FolderOpen','Tab library'],
     bookmarks:['Bookmark','Bookmarks'],history:['History','History'],settings:['Settings2','WebX settings'],
     memory:['Gauge','Memory saver'],custom:['Palette','Customize'],guard:['ShieldCheck','WebX Guard'],downloads:['Download','Downloads'],
     shortcut:['SquarePen','Shortcut'],more:['Ellipsis','WebX']
 };
 function closeTransient(){
-    if(['hub','audio','guard','tools','more','tabsearch','share','emoji','siteinfo'].includes(pane))show('');
+    if(['hub','audio','guard','tools','more','tabsearch','share','emoji','siteinfo','split'].includes(pane))show('');
 }
 document.addEventListener('pointerdown',e=>{
     if(!e.target.closest('#panel,header [data-pane],#brand,#protocol'))closeTransient();
@@ -275,6 +284,8 @@ function drawPane(){
     const scroll=box.scrollTop;
     switch(pane){
     default: extraPane(box);break;
+    case 'split':drawSplit(box);break;
+    case 'library':drawLibrary(box);break;
     case 'memory': {
         const sleeping=state.tabs.filter(t=>t.sleeping);
         box.innerHTML=`<p>Choose when WebX puts idle background tabs to sleep. Select a sleeping tab to wake it.</p>
@@ -305,9 +316,11 @@ function drawPane(){
             break;
         }
         box.innerHTML=`<input class="field" type="search" placeholder="Search ${pane}" aria-label="Search ${pane}" id="filter">
+        ${pane==='history'?item('FolderOpen','Tab groups and recently closed','data-pane="library"',icon('ChevronRight')):''}
         ${pane==='history'&&historyLog.length?'<button class="item" id="clear">'+icon("Eraser")+'Clear history</button>':''}
         <div id="results"></div>`;
-        $('filter').oninput=drawResults;
+        $('filter').oninput=()=>{resultLimit=100;drawResults()};
+        resultLimit=100;
         bindLibraryKeys();
         if($('clear')) $('clear').onclick=()=>{
             $('clear').outerHTML='<button class="primary" data-cmd="clear">Confirm clear history</button>';
@@ -366,22 +379,53 @@ function saveLink(){
     }catch{$('error').textContent='Enter a name and a valid HTTP or HTTPS address.'}
 }
 const historyDay=new Intl.DateTimeFormat([],{weekday:'short',month:'short',day:'numeric'});
+function drawSplit(box){
+    const pair=state.tabs.find(t=>t.id===state.sideTab);
+    const eligible=state.tabs.filter(t=>t!==active&&t!==pair&&t.hidden===active.hidden&&t.url);
+    const row=t=>item(t.muted?'VolumeX':'Volume2','<span class="ell">'+esc(t.title)+'</span>',
+        'data-mute-tab="'+t.id+'"',t.muted?'Unmute':'Mute');
+    const other=eligible.map(t=>item('Columns2','<span class="ell" dir="auto">'+esc(t.title)+'</span>','data-split="'+t.id+'"')).join('');
+    box.innerHTML=(pair?`<h3>Left and right panes</h3>
+        ${(state.rightFocused?[pair,active]:[active,pair]).map(row).join('')}
+        <div id="split-size" role="group" aria-label="Split proportions">
+        ${[35,50,65].map(n=>`<button aria-pressed="${n===state.splitPercent}" data-size="${n}">${n} / ${100-n}</button>`).join('')}</div>
+        <p>Click a page to use its address, audio and navigation controls.</p>
+        <button class="secondary" id="end-split">End split view</button>`:
+        '<p>Choose a second tab. Click either page to control it. Both tabs stay open when you end split view.</p>')+
+        (other?'<h3>'+(pair?'Replace the other pane':'Open beside this tab')+'</h3>'+other:
+        pair?'':'<p>Open a website in another tab first.</p>'+item('Plus','New tab','data-cmd="new"'));
+    for(const b of box.querySelectorAll('[data-split]'))b.onclick=()=>{show('');send('split',{id:+b.dataset.split})};
+    for(const b of box.querySelectorAll('[data-mute-tab]'))b.onclick=()=>send('mute',{id:+b.dataset.muteTab});
+    for(const b of box.querySelectorAll('[data-size]'))b.onclick=()=>send('splitSize',{index:+b.dataset.size});
+    if(pair)$('end-split').onclick=()=>{show('');send('endSplit')};
+}
+let resultLimit=100;
 function drawResults(){
     if(!$('filter')||!$('results'))return;
     const isBook=pane==='bookmarks', rows=isBook?bookmarks:historyLog;
     const query=$('filter').value.trim().toLowerCase();
-    let date='',html='';
-    rows.forEach((row,i)=>{
-        if(query&&!`${row.title} ${row.url}`.toLowerCase().includes(query)) return;
+    let date='',html='',count=0;
+    for(const [i,row] of rows.entries()){
+        if(query&&!`${row.title} ${row.url}`.toLowerCase().includes(query)) continue;
+        if(count++===resultLimit){
+            html+='<button class="item" id="more-results">Show more results</button>';
+            break;
+        }
         const day=isBook||!Number.isFinite(row.at)?'':historyDay.format(row.at);
         if(day!==date){html+=`<h3>${esc(day)}</h3>`;date=day}
         html+=`<div class="record"><button class="item" data-visit="${i}" title="${esc(row.url)}">${icon(isBook?'Star':'Globe')}
             <span class="ell" dir="auto">${esc(row.title||row.url)}<small dir="ltr">${esc(row.url)}</small></span></button>
             ${isBook?`<button class="btn" title="Edit bookmark" aria-label="Edit bookmark ${esc(row.title||row.url)}" data-rename="${i}">${icon('Pencil')}</button>`:''}
             <button class="btn" title="Remove" aria-label="Remove ${isBook?'bookmark':'visit'} ${esc(row.title||row.url)}" data-remove="${i}">${icon('X')}</button></div>`;
-    });
+    }
     const hint=prefs.saveHistory?'Pages you visit in regular tabs will appear here.':'Turn on Save browsing history in Privacy and security to record new visits.';
     $('results').innerHTML=html|| (query?empty('Search','No results','Try another search.'):isBook?empty('Star','No bookmarks yet','Click the star in the address bar to save a page.'):empty('History',prefs.saveHistory?'No recent pages':'History is off',hint));
+    if($('more-results'))$('more-results').onclick=()=>{
+        const next=resultLimit;
+        resultLimit+=100;
+        drawResults();
+        $('results').querySelectorAll('[data-visit]')[next]?.focus();
+    };
 }
 
 
@@ -416,10 +460,14 @@ document.addEventListener('click',event=>{
     else if(d.link!==undefined) followLink(shortcuts[+d.link][1],event);
     else if(d.visit!==undefined) followLink((pane==='history'?historyLog:bookmarks)[+d.visit].url,event);
     else if(d.remove!==undefined){
-        const list=(pane==='history'?historyLog:bookmarks).slice();
-        list.splice(+d.remove,1);
-        if(!save(pane,list))return;
-        if(pane==='history')historyLog=list;else bookmarks=list;
+        if(pane==='history'){
+            if(!forgetVisit(historyLog[+d.remove]?.url))return;
+        }else{
+            const list=bookmarks.slice();
+            list.splice(+d.remove,1);
+            if(!save('bookmarks',list))return;
+            bookmarks=list;
+        }
         drawResults();mark();
         const rows=$('results').querySelectorAll('[data-visit]');
         (rows[+d.remove]||rows[rows.length-1]||$('filter')).focus();
@@ -506,17 +554,15 @@ window.chrome.webview.addEventListener('message',({data:m})=>{
         case 'pageFocus': if(m.id===active.id && (pane!=='guard'||m.pointer))closeTransient();break;
         case 'defaultStatus': defaultBrowserStatus(m);break;
         case 'playback': playbackReport(m);break;
+        case 'audioApplied': audioApplied(m);break;
+        case 'sitesCleared':
+            for(const key of Object.keys(localStorage))if(key.startsWith('audioSite:'))localStorage.removeItem(key);
+            if(pane==='audio')syncAudioSite(true);
+            break;
         case 'extensions':renderExtensions(m.items);break;
         case 'folder':change('folder',m.path);if($('foldername'))$('foldername').textContent=m.path;break;
         case 'edit':editText(m.action,m.text);break;
-        case 'stats':
-            if(pane!=='tasks')break;
-            for(const t of m.items){
-                const tab=state.tabs.find(x=>x.id===t.id),label=$('mem'+t.id);
-                if(tab&&label)label.textContent=t.bytes?Math.round(t.bytes/1048576)+' MiB':
-                    sections.has(t.id)?'Settings':!tab.url?'New tab':tab.sleeping?'Sleeping':'Memory unavailable';
-            }
-            break;
+        case 'stats': if(pane==='tasks')taskStats(m.items);break;
         case 'key':
             if(m.action==='settingsBack')seekSettings(-1);
             else if(m.action==='settingsForward')seekSettings(1);
@@ -533,13 +579,17 @@ window.chrome.webview.addEventListener('message',({data:m})=>{
         case 'toast': toast(m.text);break;
         case 'visit':
             if(!prefs.saveHistory||m.url.length>8192)break;
-            historyLog=historyLog.filter(r=>r.url!==m.url);
-            historyLog.unshift({title:m.title,url:m.url,at:Date.now()});
-            historyLog.length=Math.min(historyLog.length,500);
-            save('history',historyLog);if(pane==='history')drawResults();break;
+            recentVisits=recentVisits.filter(r=>r.url!==m.url);
+            recentVisits.unshift({title:m.title,url:m.url,at:Date.now()});
+            recentVisits.length=Math.min(recentVisits.length,500);
+            save('history',recentVisits);
+            historyLog=combineVisits(recentVisits,importedVisits);
+            if(pane==='history')drawResults();break;
         case 'cleared':
-            historyLog=[]; save('history',historyLog);
+            importedVisits=[];recentVisits=[];historyLog=[];
+            localStorage.removeItem('importedHistory');localStorage.removeItem('history');
             if(pane==='history')drawPane();localStorage.removeItem('session');toast('History cleared');break;
+        case 'importSources':case 'browserImport':onTransferMessage?.(m);break;
         case 'permissions':permissionReport(m);break;
         case 'transfers':receiveDownloads(m);updateManagerSummary();break;
         case 'linksQueued':linksQueued(m);break;

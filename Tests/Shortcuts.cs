@@ -150,6 +150,19 @@ internal class Shortcuts
                 &&shortcuts.length===5&&read('shortcuts',[]).length===5;
         })()")=="true","A stale remove cannot delete a different shortcut");
         Check(await page.ExecuteScriptAsync(@"(()=>{
+            const data={history:Array.from({length:765},(_,n)=>({url:'https://example.test/'+n,title:'Example '+n,at:Date.now()-n})),
+                bookmarks:[{url:'https://example.test/'},{url:'file:///ignored'}]};
+            const a=mergeProfileData(data), b=mergeProfileData(data);
+            show('history');
+            const first=$('results').querySelectorAll('[data-visit]').length;
+            $('more-results').click();
+            const next=$('results').querySelectorAll('[data-visit]').length;
+            $('filter').value='Example 759';$('filter').oninput();
+            return a.pages===765 && a.links===1 && b.pages===0 && b.links===0 &&
+                first===100 && next===200 && $('results').querySelectorAll('[data-visit]').length===1 &&
+                forgetVisit(data.history[759].url) && read('importedHistory',[]).length===764;
+        })()")=="true","Profile imports merge once, paginate, search older visits and remove imported pages");
+        Check(await page.ExecuteScriptAsync(@"(()=>{
             prefs.saveHistory=false;historyLog=[];show('history');
             return $('results').textContent.includes('History is off');
         })()")=="true","An empty history with saving off explains how to enable it");

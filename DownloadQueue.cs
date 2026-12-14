@@ -116,7 +116,8 @@ namespace WebX
             {
                 var dir=Directory.CreateDirectory(QueueDirectory());
                 if((dir.Attributes&FileAttributes.ReparsePoint)!=0)throw new IOException();
-                var limits=new byte[]{(byte)parallel[0],(byte)chunkLimit[0]};
+                var limits=new byte[]{(byte)parallel[0],(byte)chunkLimit[0]}
+                    .Concat(BitConverter.GetBytes(bandwidth[0].Kilobytes)).ToArray();
                 WriteQueueFile(Path.Combine(dir.FullName,"limits.dat"),limits,limitsEntropy);
             }
             catch(Exception)
@@ -129,9 +130,13 @@ namespace WebX
             try
             {
                 var limits=ReadQueueFile(Path.Combine(directory,"limits.dat"),4096,limitsEntropy);
-                if(limits.Length!=2 || limits[0]<1 || limits[0]>10 || limits[1]<1 || limits[1]>8)return false;
+                // Earlier versions stored only file and chunk counts.
+                if((limits.Length!=2 && limits.Length!=6) || limits[0]<1 || limits[0]>10 || limits[1]<1 || limits[1]>8)return false;
+                int kb=limits.Length==6 ? BitConverter.ToInt32(limits,2) : 0;
+                if(!ValidBandwidth(kb))return false;
                 parallel[0]=limits[0];
                 chunkLimit[0]=limits[1];
+                bandwidth[0].Kilobytes=kb;
                 return true;
             }
             catch(IOException) {}

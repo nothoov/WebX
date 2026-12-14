@@ -19,6 +19,24 @@ function profileMarkup() {
             </div>
         </form>
     </div>
+    <div class="wx-row" data-match="import browser favorites history bookmarks migrate passwords logins brave">
+        <div class="wx-label"><strong>Import from another browser</strong>
+            <p>${active.hidden?'Open a regular tab to import your data.':'Bring your history and bookmarks into WebX on this device.'}</p></div>
+        <button class="wx-action" id="wx-source" aria-expanded="false" aria-controls="wx-transfer" ${active.hidden?'disabled':''}>Choose profile${icon('ChevronDown')}</button>
+        <div id="wx-transfer" hidden>
+            <p role="status" id="wx-transfer-status"></p>
+            <form id="wx-transfer-form" hidden>
+                <label for="wx-source-list">Browser profile</label>
+                <select id="wx-source-list"></select>
+                <label class="checkrow"><input type="checkbox" id="wx-history">Browsing history</label>
+                <label class="checkrow"><input type="checkbox" id="wx-bookmarks">Bookmarks</label>
+                <p>WebX skips duplicates and leaves the original profile unchanged. Bookmarks are imported without folders.</p>
+                <div class="wx-url"><button class="wx-action wx-primary" type="submit" id="wx-transfer-start">Import selected</button></div>
+            </form>
+            <p>Passwords and signed-in sessions stay separate.</p>
+            <button class="wx-action" data-open="autofill">Autofill and passwords${icon('ChevronRight')}</button>
+        </div>
+    </div>
     <div class="wx-row" data-match="restore bookmarks favorites backup file html json">
         <div class="wx-label"><strong>Import bookmarks and settings</strong>
             <p>Choose a bookmarks HTML file from another browser or a WebX backup.</p></div>
@@ -110,7 +128,146 @@ function exportProfile() {
     setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 }
 
+// Recent visits stay small and cheap to write. The older, imported list only
+// changes when importing or removing pages, including a full history clear.
+function combineVisits(recent, imported) {
+    if (!imported.length) return recent;
+    const latest = new Map(recent.map(v => [v.url,v]));
+    for (const v of imported) {
+        const previous = latest.get(v.url);
+        if (!previous || v.at > previous.at) latest.set(v.url,v);
+    }
+    return [...latest.values()].sort((a,b)=>b.at-a.at);
+}
+
+function forgetVisit(url) {
+    if (!url) return false;
+    const archive = importedVisits.filter(v=>v.url!==url);
+    const recent = recentVisits.filter(v=>v.url!==url);
+    if (archive.length!==importedVisits.length && !save('importedHistory',archive)) return false;
+    importedVisits=archive;
+    if (recent.length!==recentVisits.length && !save('history',recent)) return false;
+    recentVisits=recent;
+    historyLog=combineVisits(recent,archive);
+    return true;
+}
+
+function mergeProfileData(data) {
+    const result = {pages:0, links:0, failed:false, limited:!!data.truncated};
+    if (data.history.length) {
+        const recent = read('history',[]);
+        const archive = read('importedHistory',[]);
+        const known = new Map(combineVisits(recent,archive).map(v=>[v.url,v.at]));
+        const next = new Map(archive.map(v=>[v.url,v]));
+        let added=0;
+        for(const v of data.history){
+            const url=profileUrl(v.url);
+            if(!url || !Number.isSafeInteger(v.at) || v.at<=0 || v.at>253402300799999 ||
+                (known.get(url)||0)>=v.at) continue;
+            if(next.size>=10000 && !next.has(url)){result.limited=true;continue}
+            next.set(url,{url,title:String(v.title||new URL(url).hostname).slice(0,240),at:v.at});
+            known.set(url,v.at);
+            added++;
+        }
+        const rows = [...next.values()];
+        if(added && !save('importedHistory',rows)) result.failed=true;
+        else {
+            importedVisits=rows;
+            recentVisits=recent;
+            historyLog=combineVisits(recent,rows);
+            result.pages=added;
+        }
+    }
+    if (data.bookmarks.length) {
+        const existing=read('bookmarks',[]);
+        const links=profileLinks(data.bookmarks,existing);
+        const next=existing.concat(links);
+        if(links.length && !save('bookmarks',next)) result.failed=true;
+        else {
+            bookmarks=next;
+            result.links=links.length;
+            mark();
+        }
+    }
+    return result;
+}
+
+let onTransferMessage;
+function bindTransfer(){
+    const button=$('wx-source'), box=$('wx-transfer'), form=$('wx-transfer-form');
+    const list=$('wx-source-list'), status=$('wx-transfer-status'), start=$('wx-transfer-start');
+    const history=$('wx-history'), links=$('wx-bookmarks');
+    let sources=[], waiting='', profile;
+    function available(){
+        start.disabled=!!waiting || !(history.checked || links.checked);
+    }
+    function pick(){
+        profile=sources[list.selectedIndex];
+        history.checked=!!profile.history;
+        links.checked=!!profile.bookmarks;
+        history.disabled=!profile.history;
+        links.disabled=!profile.bookmarks;
+        status.textContent='';
+        available();
+    }
+    function busy(cmd){
+        waiting=cmd;
+        button.disabled=!!cmd;
+        list.disabled=!!cmd;
+        if(cmd) history.disabled=links.disabled=true;
+        available();
+    }
+    button.onclick=()=>{
+        box.hidden=!box.hidden;
+        button.setAttribute('aria-expanded',String(!box.hidden));
+        if(box.hidden)return;
+        form.hidden=true;
+        status.textContent='Looking for browser profiles…';
+        busy('importSources');
+        send(waiting);
+    };
+    list.onchange=pick;
+    history.onchange=links.onchange=available;
+    form.onsubmit=e=>{
+        e.preventDefault();
+        if(start.disabled || !profile)return;
+        status.textContent='Importing on this device…';
+        busy('browserImport');
+        send(waiting,{id:profile.id,history:history.checked,bookmarks:links.checked});
+    };
+    onTransferMessage=m=>{
+        if(m.kind!==waiting || !box.isConnected || active.hidden || state.privateWindow)return;
+        if(waiting==='browserImport' && m.id!==profile.id)return;
+        busy('');
+        if(m.kind==='importSources'){
+            sources=m.sources||[];
+            if(!sources.length){
+                status.textContent=m.error||'No Brave history or bookmarks found. You can also import bookmarks from an HTML file.';
+                return;
+            }
+            list.replaceChildren(...sources.map(s=>new Option('Brave · '+s.label,s.id)));
+            pick();
+            form.hidden=false;
+            list.focus();
+            return;
+        }
+        history.disabled=!profile.history;
+        links.disabled=!profile.bookmarks;
+        if(m.error){status.textContent=m.error;return}
+        const {pages,links:count,failed,limited}=mergeProfileData(m);
+        const saved=[];
+        if(pages)saved.push(pages.toLocaleString()+' history '+(pages===1?'entry':'entries'));
+        if(count)saved.push(count.toLocaleString()+' bookmark'+(count===1?'':'s'));
+        const summary=saved.length?'Imported '+saved.join(' and ')+'.':failed?'':'No new pages or bookmarks found.';
+        status.textContent=[summary,failed?'WebX couldn’t save all the data. Check the available storage and try again.':'',
+            limited?'Some items exceeded the import limit.':''].filter(Boolean).join(' ');
+        if(!failed)form.hidden=true;
+        button.focus();
+    };
+}
+
 function bindProfile() {
+    bindTransfer();
     const field = $('wx-profile-name'), avatar = $('wx-avatar');
     const choices = $('wx-avatars').querySelectorAll('button');
     function choose(emoji) {

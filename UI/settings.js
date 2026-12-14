@@ -13,6 +13,7 @@ function syncSettings() {
         else el.setAttribute('aria-pressed', String(v) === el.dataset.option);
     });
     $('wx-rules').textContent = Number(state.rules || 0).toLocaleString();
+    $('wx-filters').textContent = state.engineRules ? state.engineRules.toLocaleString()+' network and page rules. Updated with WebX.' : 'Network and page filters unavailable. Domain blocking still works.';
     $('wx-update').disabled = !!state.updating;
     $('wx-update').textContent = state.updating ? 'Updating…' : 'Update list';
     $('wx-gpu').setAttribute('aria-checked', state.hardwareAcceleration !== false);
@@ -94,7 +95,8 @@ function drawSettings(box) {
         guard: row('Site controls','Use the shield in the address bar to manage blocking for each site.',
                 icon('ShieldCheck'),'ads trackers protection')
             + togglePref('strictDefault','Aggressive ad blocking by default','Some sites may need standard blocking to work properly.','strict mode ads trackers')
-            + row('Filter list','<span id="wx-rules"></span> domains in the local list.',button('update','Update list'),'ads trackers blocking'),
+            + row('Ad and tracker filters','<span id="wx-filters"></span>','','network cosmetic blocking')
+            + row('Domain list','<span id="wx-rules"></span> domains in the local list.',button('update','Update list'),'ads trackers blocking'),
         privacy: togglePref('saveHistory','Save browsing history','Keep a list of pages visited in regular tabs. Turning this off pauses tab restore and crash recovery.','save history')
             + row('Clear browsing data','Choose what to remove from this device.',button('erase','Choose data','ChevronRight'),'history cookies cache'),
         permissions: permissionMarkup(),
@@ -114,7 +116,7 @@ function drawSettings(box) {
         files: extendedMarkup('files'),
         access: extendedMarkup('access'),
         reset: extendedMarkup('reset'),
-        about: row('WebX','Version 0.2.3 · Windows x64','<img class="wx-logo" src="mark.png" alt="">','version')
+        about: row('WebX','Version 0.2.4 · Windows x64','<img class="wx-logo" src="mark.png" alt="">','version')
             + updateMarkup()
             + togglePref('autoUpdates','Check for updates automatically','Check nothoov/WebX on GitHub once a day while WebX is open. You decide when to install.','browser upgrades')
             + row('Discord support','Get help and share feedback with the WebX community.',

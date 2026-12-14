@@ -14,6 +14,7 @@ namespace WebX {
                 {"transfers",new List<Transfer>()},{"queueLeases",new List<DownloadLease>()},
                 {"reviewedShares",new Dictionary<string,ShareItem>(StringComparer.Ordinal)},
                 {"parallel",new[]{2,2}},{"chunkLimit",new[]{1,1}},
+                {"bandwidth",new[]{new BandwidthLimiter(),new BandwidthLimiter()}},
                 {"privateWindow",hidden},{"downloadFolder",testDir},{"preferences",new Preferences()}
             })typeof(Browser).GetField(data.Key,BindingFlags.Instance|BindingFlags.NonPublic).SetValue(b,data.Value);
             b.RestoreDownloadQueue();
@@ -123,13 +124,18 @@ namespace WebX {
                 var forged=RestoredLink(new SavedLink{Link="https://example.invalid",Name="../secret.exe",Resume=new ResumePoint{Id="../outside",Bytes=2,Total=5,ETag="\"abc\"",Resource="https://example.invalid"}},testDir);
                 Assert(forged.Bytes==0 && Path.GetDirectoryName(forged.Path)==testDir && forged.Path.EndsWith(".download"),"Forged path and active filename rejected");
                 var prefs=Mock();
-                prefs.parallel[0]=10;prefs.chunkLimit[0]=7;prefs.SaveDownloadLimits();prefs.CloseDownloadQueue();
+                prefs.parallel[0]=10;prefs.chunkLimit[0]=7;prefs.bandwidth[0].Kilobytes=2048;
+                prefs.SaveDownloadLimits();prefs.CloseDownloadQueue();
                 var secondPrivate=Mock(true);
-                Assert(secondPrivate.parallel[0]==2 && secondPrivate.chunkLimit[0]==1,"Private window ignores regular download limits");
+                Assert(secondPrivate.parallel[0]==2 && secondPrivate.chunkLimit[0]==1 && secondPrivate.bandwidth[0].Kilobytes==0,"Private window ignores regular download limits");
                 secondPrivate.parallel[0]=5;secondPrivate.SaveDownloadLimits();
                 var checks=Mock();
-                Assert(checks.parallel[0]==10 && checks.chunkLimit[0]==7 && checks.transfers.Count==0,"Explicit normal preferences persist without links");
+                Assert(checks.parallel[0]==10 && checks.chunkLimit[0]==7 && checks.bandwidth[0].Kilobytes==2048 &&
+                    checks.bandwidth[1].Kilobytes==0 && checks.transfers.Count==0,"Explicit normal preferences persist without links");
+                WriteQueueFile(Path.Combine(QueueDirectory(),"limits.dat"),new byte[]{3,4},limitsEntropy);
                 var large2=Mock();
+                Assert(large2.parallel[0]==3 && large2.chunkLimit[0]==4 && large2.bandwidth[0].Kilobytes==0,
+                    "Legacy download preferences default to unlimited speed");
                 for(int n=0;n<80;n++)checks.AddSample("first"+n);
                 for(int n=0;n<75;n++)large2.AddSample("second"+n);
                 checks.CloseDownloadQueue();large2.CloseDownloadQueue();

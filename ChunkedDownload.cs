@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Net;
@@ -15,6 +16,68 @@ namespace WebX
             // Only this process knows which intervals have actually been written.
             // Never persist a discontiguous file as a resumable prefix.
             public volatile ChunkPlan Plan;
+            public BandwidthLimiter Limiter;
+
+            public int Read(Stream input,byte[] buffer,int count,CancellationToken token)
+            {
+                token.ThrowIfCancellationRequested();
+                int rate=Limiter==null ? 0 : Limiter.Kilobytes;
+                if(rate==0)return input.Read(buffer,0,count);
+                // Keep each worker's read-ahead below 1/64 s of the shared budget.
+                int n=input.Read(buffer,0,Math.Min(rate*16,count));
+                if(n>0)Limiter.Pace(n,rate,token);
+                return n;
+            }
+        }
+
+        // All direct links and their range workers share one schedule per
+        // window and privacy context. No file or network I/O under this lock.
+        sealed class BandwidthLimiter
+        {
+            readonly object gate=new object();
+            volatile int kilobytes;
+            long next;
+            public int Kilobytes
+            {
+                get { return kilobytes; }
+                set
+                {
+                    lock(gate)
+                    {
+                        if(kilobytes==value)return;
+                        kilobytes=value;
+                        next=0;
+                        Monitor.PulseAll(gate);
+                    }
+                }
+            }
+            void Wake() { lock(gate)Monitor.PulseAll(gate); }
+            public void Pace(int bytes,int rate,CancellationToken token)
+            {
+                long due;
+                lock(gate)
+                {
+                    if(rate!=kilobytes)return;
+                    long now=Stopwatch.GetTimestamp();
+                    // Allow 25 ms of credit to absorb timer granularity, even
+                    // after a long idle period. Charge only bytes actually read.
+                    next=Math.Max(next,now-Stopwatch.Frequency/40)+bytes*Stopwatch.Frequency/(rate*1024L);
+                    due=next;
+                    if(due<=now)return;
+                }
+                // Register and dispose outside the lock. A cancellation callback
+                // can run synchronously on the thread pausing the download.
+                using(token.Register(Wake))
+                lock(gate)
+                {
+                    long left;
+                    while(rate==kilobytes && (left=due-Stopwatch.GetTimestamp())>0)
+                    {
+                        token.ThrowIfCancellationRequested();
+                        Monitor.Wait(gate,(int)Math.Ceiling(left*1000.0/Stopwatch.Frequency));
+                    }
+                }
+            }
         }
         sealed class ChunkPlan
         {
@@ -31,7 +94,7 @@ namespace WebX
         {
             var request=(HttpWebRequest)WebRequest.Create(url);
             request.Method="GET";
-            request.UserAgent="WebX/0.2.3";
+            request.UserAgent="WebX/0.2.4";
             request.Timeout=request.ReadWriteTimeout=30000;
             request.AllowAutoRedirect=false;
             request.UseDefaultCredentials=false;
@@ -83,7 +146,7 @@ namespace WebX
             {
                 token.ThrowIfCancellationRequested();
                 int n;
-                try { n=input.Read(buffer,0,(int)Math.Min(buffer.Length,piece.End-piece.Next)); }
+                try { n=file.Read(input,buffer,(int)Math.Min(buffer.Length,piece.End-piece.Next),token); }
                 catch(IOException) { throw new RangeUnavailable(); }
                 if(n<=0)throw new RangeUnavailable();
                 // Only the short disk write is serialized. All reads run independently.

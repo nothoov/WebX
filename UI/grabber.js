@@ -14,6 +14,12 @@ function setupDownloadManager(){
             <div><span>Completed</span><b id="dl-complete"></b></div>
             <div><span>Speed</span><b id="dl-rate"></b></div>
         </div>
+        <figure id="dl-graph" hidden>
+            <figcaption><span>Download speed · last 30 s</span><span id="dl-peak"></span></figcaption>
+            <svg viewBox="0 0 300 50" preserveAspectRatio="none" aria-hidden="true">
+                <path id="dl-area"/><path id="dl-line" vector-effect="non-scaling-stroke"/>
+            </svg>
+        </figure>
         <label class="dl-search">${icon('Search')}<input type="search" id="dl-query" autocomplete="off" placeholder="Filter by file, package or site" aria-label="Filter downloads"></label>
         <div id="dl-no-match" hidden>No matching files</div></div>`;
     queue.append($('dl-control'),$('dl-empty'),$('dl-pending'),$('dl-finished'));
@@ -36,19 +42,44 @@ function setDownloadManager(wide){
     }
     layout();
 }
+// Sample the host's progress updates, never panel redraws or search input.
+let speedHistory=[];
+function sampleDownloadSpeed(items){
+    const time=performance.now();
+    if(!items.length){speedHistory=[];return}
+    const rate=items.reduce((sum,f)=>f.status==='running'?sum+Math.max(0,f.speed||0):sum,0);
+    while(speedHistory.length&&speedHistory[0].time<time-30000)speedHistory.shift();
+    const last=speedHistory.at(-1);
+    if(!rate&&!last?.rate&&!items.some(f=>f.status==='running'))return;
+    if(last&&time-last.time<200)speedHistory.pop();
+    speedHistory.push({time,rate});
+}
+function drawDownloadSpeed(){
+    const peak=Math.max(0,...speedHistory.map(s=>s.rate));
+    const graph=$('dl-graph');
+    graph.hidden=!peak||speedHistory.length<2;
+    if(graph.hidden||!document.body.classList.contains('downloads-wide'))return;
+    $('dl-peak').textContent='Peak '+downloadSize(peak)+'/s';
+    const end=speedHistory.at(-1).time;
+    const points=speedHistory.map(s=>[(300-(end-s.time)/100).toFixed(1),(49-s.rate*48/peak).toFixed(1)]);
+    const line='M'+points.join(' L');
+    $('dl-line').setAttribute('d',line);
+    $('dl-area').setAttribute('d',line+' V50 H'+points[0][0]+' Z');
+}
 function updateManagerSummary(){
     if(!$('dl-overview'))return;
     const counts=[0,0,0];let speed=0;
     const query=$('dl-query').value.trim().toLowerCase();
     const shown=new Set();
     for(const item of shownDownloads){
-        if(['running','finalizing','review'].includes(item.status)){counts[0]++;if(item.status==='running')speed+=Math.max(0,item.speed||0)}
+        if(item.status==='running'){counts[0]++;speed+=Math.max(0,item.speed||0)}
         else if(transferActive(item))counts[1]++;
         else if(item.status==='done')counts[2]++;
         if(!query||(item.name+' '+item.source+' '+(item.package||'')).toLowerCase().includes(query))shown.add(item.id);
     }
     $('dl-running').textContent=counts[0];$('dl-waiting').textContent=counts[1];
     $('dl-complete').textContent=counts[2];$('dl-rate').textContent=downloadSize(speed)+'/s';
+    drawDownloadSpeed();
     for(const row of $('dl-queue').querySelectorAll('article'))row.hidden=!shown.has(row.dataset.transfer);
     for(const group of $('dl-queue').querySelectorAll('.dl-group'))group.hidden=!group.querySelector('article:not([hidden])');
     $('dl-no-match').hidden=!query||shown.size>0||!shownDownloads.length;

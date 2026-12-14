@@ -5,7 +5,7 @@
 <h1 align="center">WebX</h1>
 
 <p align="center">
-  A Windows browser with a batch download manager, private windows, per-site permissions and a live audio booster.
+  A Windows browser with split view, tab groups, WebX Guard, batch downloads and live audio controls.
 </p>
 
 <p align="center">
@@ -18,13 +18,19 @@
 
 ## Get started
 
-This source tree builds **WebX 0.2.3**. [Download the Windows x64 ZIP](https://github.com/nothoov/WebX/releases/download/v0.2.3/WebX-v0.2.3-Windows-x64.zip) or [get the source](https://github.com/nothoov/WebX/releases/download/v0.2.3/WebX-v0.2.3-Source.zip).
+This source tree builds **WebX 0.2.4**. [Download the Windows x64 ZIP](https://github.com/nothoov/WebX/releases/download/v0.2.4/WebX-v0.2.4-Windows-x64.zip) or [get the source](https://github.com/nothoov/WebX/releases/download/v0.2.4/WebX-v0.2.4-Source.zip).
 
 1. Use the **Windows x64** ZIP to run WebX, or build from this source folder using the steps below.
 2. Extract the entire ZIP and keep the `Licenses` folder with `WebX.exe`.
 3. Open **WebX.exe**. Use the four squares in the toolbar to open the menu. Enter `webx://settings` in the address bar to customize WebX.
 
 WebX is an unsigned early release. It runs on 64-bit Windows with .NET Framework 4.8 and the [Microsoft Edge WebView2 Evergreen Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/). To upgrade, close WebX and replace the program files. Your profile stays in `%LOCALAPPDATA%\WebX`.
+
+### Bring your pages over
+
+Open **Settings → Get started → Import from another browser → Choose profile** in a regular tab. Select a local Brave profile, choose history or bookmarks, then click **Import selected**. If the database is busy, close the source browser and retry. WebX reads the original files locally and skips duplicate addresses. Bookmarks are imported as a flat list. Each import supports up to 3,000 bookmarks and 10,000 history entries, subject to storage limits. You can also import bookmarks from an HTML file.
+
+Saved passwords and active sessions stay in their original profile. Under **Autofill and passwords**, turn on **Offer to save passwords** to save logins when you sign in again. An existing password manager can help you move logins separately.
 
 ### Default browser
 
@@ -43,7 +49,15 @@ Open the full **Download manager** with **Ctrl+J**. The toolbar download button 
 3. Give the package a name or leave it blank to group files by site. Select **Queue**, then start a file, a package or the whole queue. Search by file, package or site. **Clear finished** removes entries from the list and keeps saved files.
 4. Expand **Connection settings** to change the limits for queued links. **Files at once** accepts 1–10 and defaults to 2. **Chunks per file** accepts 1–8 and defaults to 1. Changes apply as files start. Higher limits can increase memory and network use.
 
+The manager shows a 30-second speed graph during transfers. **Speed limit** caps queued direct links across their connections in this window. Regular and private queues have separate limits. Website, GoFile and media downloads use their own connections.
+
 WebX can split a file across connections when it is at least 2 MiB and the server supports byte ranges and supplies a strong ETag. Each chunk needs at least 1 MiB. If the server changes the file or refuses a range, WebX can restart the transfer with a single connection.
+
+### Save video or audio
+
+Right-click a video or link and choose **Video as MP4** or **Audio as MP3** in the download submenu. If a site replaces the menu, use **WebX menu → Save and share** to try the current page. Choose a new file name. Press **Ctrl+J** to follow progress or cancel. WebX can run two conversions at once. Keep the window open until they finish.
+
+On first use, WebX offers to install [yt-dlp](https://github.com/yt-dlp/yt-dlp), [FFmpeg](https://github.com/GyanD/codexffmpeg) and [Deno](https://github.com/denoland/deno) from their GitHub releases. The downloads total about 179 MiB and the tools use about 330 MiB installed. WebX checks pinned SHA-256 digests. The helper receives the selected address without browser cookies. It may contact the site and its media hosts directly. Only save media you have permission to download. Some sites, live streams, protected media and signed-in players are unsupported.
 
 ### GoFile shares
 
@@ -75,6 +89,9 @@ WebX saves batch downloads under unique names. Certain executable and shortcut f
 | --- | --- |
 | WebX Guard | Click the shield for a live count of blocked requests. Change ad and tracker filtering, block scripts or make an exception for a site. |
 | Tabs | Drag tabs into order. Choose horizontal or collapsible vertical tabs, or switch on Compact toolbar in Appearance. Restore up to 24 regular pages on startup. |
+| Split view | With a site open, choose **WebX menu → Split view**. Pick another website tab, click a pane to control it, and use the split button to resize, mute either side or end the split. |
+| Tab library | Under **History** or **More tools**, choose **Tab groups and recently closed**. Save up to 24 regular pages per group. With history enabled, reopen recently closed tabs and windows in the current window. Background pages load when selected. |
+| Task manager | Press **Shift+Esc** to check individual renderer memory and sleep an eligible background tab. Tabs can share a renderer, so adding the readings can double-count memory. |
 | Memory saver | Sleep idle tabs manually or automatically after five minutes or ten seconds. Automatic sleeping starts off. WebX skips the active tab and tabs playing audio, loading or downloading. |
 | New tab | Choose Dusk, Aurora or Slate. Show or hide the clock, edit shortcuts or start with a blank page. |
 | Search | Click the empty address bar or press Ctrl+L to see up to five recent visits when history is on. Type to search tabs, shortcuts, bookmarks and history locally. Choose a result with the arrow keys and Enter. Try `@gh webview2` for GitHub or `@wiki astronomy` for Wikipedia. Right-click the address bar to copy a clean link or manage site search. |
@@ -91,6 +108,8 @@ WebX saves batch downloads under unique names. Certain executable and shortcut f
 When ad filtering is enabled on YouTube, Guard checks known ad requests, hides promoted slots and removes separate ad entries from supported player responses. It also uses a visible **Skip** button when available. The shield count covers blocked requests only. Some ads may still play, including ads delivered within the video. The player rules ship with WebX updates.
 
 The **waveform** button opens the active tab’s volume slider. It adjusts supported players from 0% to 300% while they play. Click the percentage to return to 100%. High gain can distort sound. Protected streams and some embedded players control their own volume.
+
+Turn on **Equalizer** for five bands from 60 Hz to 12 kHz. Start with **Clear speech** for dialogue or **Bass boost** for music. If sound arrives before the picture, use **Audio delay** to add up to one second. In a regular tab, **Site preset** saves volume, EQ and delay for the current origin. Choose **Apply** when you want to reuse them. **Open mini player** detaches supported videos into a picture-in-picture window.
 
 If sound drifts out of sync, try **Ctrl+Shift+Y**. WebX requests a short seek on a playing video, including in fullscreen. A fixed offset in the recording or audio device can remain. The waveform panel shows the video resolution, dropped frames and whether WebX is processing audio.
 
@@ -119,8 +138,8 @@ To adjust zoom, open the menu and use the minus and plus buttons. Select the per
 
 ## Privacy and compatibility
 
-- WebX Guard checks requests locally against the bundled [HaGeZi Multi NORMAL list](https://github.com/hagezi/dns-blocklists). **Filter lists → Update filter list** downloads a fresh copy from GitHub. Ads delivered directly by the site may still appear. Fingerprint filtering targets known scripts and hosts. The experimental cookie setting restricts outgoing cross-site cookies. Embedded pages may still read their own cookies.
-- Regular browsing keeps up to 500 distinct addresses. The optional **Restore previous tabs** startup preference uses the latest saved regular session. Crash recovery tracks windows separately.
+- WebX Guard uses [adblock-rust](https://github.com/brave/adblock-rust) 0.13.7 with [bundled network rules, page filters and scriptlets](Rules/Guard/README.md). WebX runs these through WebView2, which has different request and document APIs from Brave. The engine and these rules update with WebX. **Filter lists → Update filter list** updates the separate [HaGeZi Multi NORMAL domain list](https://github.com/hagezi/dns-blocklists). Fingerprint filtering targets known scripts and hosts. The experimental cookie setting restricts outgoing cross-site cookies. Embedded pages may still read their own cookies.
+- Regular browsing keeps up to 500 distinct recent addresses alongside the imported history. Clearing history removes both and recently closed pages. Manually saved groups remain until deleted. The optional **Restore previous tabs** startup preference uses the latest saved regular session. Crash recovery tracks windows separately.
 - Sites that require external apps, custom protocols or privileged popups may have trouble signing in. The website language setting requests a preferred language from sites. The WebX interface is in English.
 - WebX uses [WebView2](https://learn.microsoft.com/en-us/microsoft-edge/webview2/) for website rendering. The Evergreen Runtime handles engine updates separately from WebX releases.
 
@@ -128,14 +147,14 @@ To adjust zoom, open the menu and use the minus and plus buttons. Select the per
 
 The C# Windows Forms host manages windows, tabs, downloads and request filtering. The HTML, CSS and JavaScript in [UI](UI) run in a separate WebView2 profile. Website tabs have the WebX message bridge disabled.
 
-On Windows x64 with .NET Framework 4.8, open PowerShell in the extracted folder containing `build.ps1`.
+On Windows x64 with .NET Framework 4.8, install [stable x64 Rust](https://rustup.rs/) and the corresponding native linker (MSVC Build Tools with the Windows SDK for the default toolchain). Rust builds the Guard library only. The Windows release embeds it and needs no Rust installation. Open PowerShell in the extracted folder containing `build.ps1`.
 
 ```powershell
 .\build.ps1 -Test
 .\dist\WebX.exe
 ```
 
-The build script downloads the pinned WebView2 SDK, checks its SHA-256 digest, compiles WebX and tests addresses, Guard, link cleaning, default browser registration, update packages and download file names. Registration tests use a simulated registry. The output is in `dist\`. An optional [Windows build workflow](ci/build-windows.yml.example) is included as a template. To enable it in a fork, copy it to `.github/workflows/build.yml`.
+The build script downloads the pinned WebView2 SDK, checks its SHA-256 digest and builds Guard with the locked Cargo dependencies. Tests cover addresses, both Guard components, link cleaning, default browser registration, update packages, download file names and profile import. Registration tests use a simulated registry. The output is in `dist\`. An optional [Windows build workflow](ci/build-windows.yml.example) is included as a template. To enable it in a fork, copy it to `.github/workflows/build.yml`.
 
 For additional tests on Windows, run these commands after the build. They reuse the cached SDK and use isolated local fixtures. The GoFile and YouTube checks use simulated pages.
 
@@ -147,9 +166,10 @@ For additional tests on Windows, run these commands after the build. They reuse 
 .\Tests\Shortcuts.ps1
 .\Tests\YouTubeGuard.ps1
 .\Tests\Zoom.ps1
+.\Tests\Audio.ps1
 ```
 
-With Node.js installed, run `node Tests/AddressMatches.cjs` to check address suggestions.
+Use `.\Tests\Audio.ps1 -MiniPlayer` to also test picture-in-picture. After installing the optional media tools, `.\Tests\NativeDownloads.ps1 -Media` converts a generated clip over loopback. With Node.js 24 installed, run `node Tests/AddressMatches.cjs` to check address suggestions and `node Rules/Guard/rebuild.cjs --verify` to verify the bundled lists.
 
 ## Help and credits
 

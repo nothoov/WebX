@@ -16,6 +16,8 @@ namespace WebX
             public Preferences prefs {get;set;}
             public bool catalog {get;set;}
             public bool manager {get;set;}
+            public bool history {get;set;}
+            public bool bookmarks {get;set;}
             public string[] links {get;set;}
             public string field {get;set;}
             public string package {get;set;}
@@ -28,6 +30,10 @@ namespace WebX
             public int y {get;set;}
             public int id {get;set;}
             public int index {get;set;}
+            public bool eqEnabled {get;set;}
+            public int gain {get;set;}
+            public int delayMs {get;set;}
+            public int[] bands {get;set;}
             public string url {get;set;}
             public string provider {get;set;}
             public int top {get;set;}
@@ -54,6 +60,7 @@ namespace WebX
                     return;
                 }
                 if (!ready) return;
+                if (c.cmd == "importSources" || c.cmd == "browserImport") { await ImportBrave(c); return; }
                 if (c.cmd == "dismissContext") { DismissContext(); return; }
                 var t = c.id == 0 ? active : tabs.FirstOrDefault(x => x.Id == c.id);
                 if (t == null) return;
@@ -62,6 +69,7 @@ namespace WebX
                 {
                     case "prefs": SetPreferences(c.prefs); ConfigureRecovery(); RestoreDownloadQueue(); break;
                     case "recovery": RecoveryCommand(c.field); break;
+                    case "library": LibraryCommand(c); break;
                     case "permissions": await ManagePermissions(t,c); break;
                     case "webxUpdate": WebXUpdate(c.field); break;
                     case "acceleration": SetAcceleration(c.index != 0); break;
@@ -98,6 +106,11 @@ namespace WebX
                     case "window": Window(false); break;
                     case "privateWindow": Window(true); break;
                     case "gain": SetGain(t,c.index); break;
+                    case "eq": SetEqualizer(t,c.eqEnabled,c.bands); break;
+                    case "delay": SetDelay(t,c.index); break;
+                    case "applyAudio": ApplyAudioPreset(t,c); break;
+                    case "pip": TogglePiP(t); break;
+                    case "mediaFile": if(t==active && (c.field=="mp3" || c.field=="mp4"))ChooseMedia(t,t.Url,c.field=="mp3"); break;
                     case "mediaInfo": InspectPlayback(t,false); break;
                     case "resync": InspectPlayback(t,true); break;
                     case "directAudio": DirectAudio(t); break;
@@ -117,10 +130,11 @@ namespace WebX
                         break;
                     case "new": Add(null,t.Private,true); break;
                     case "private": Add(null,true,true); break;
-                    case "reopen":
-                        if (closed.Count > 0) Add(closed.Pop(),false,true);
-                        else Notify("No recently closed tabs"); break;
+                    case "reopen": ReopenClosed(); break;
                     case "select": SelectTab(t); break;
+                    case "split": SplitWith(t); break;
+                    case "splitSize": splitPercent=Math.Max(30,Math.Min(70,c.index)); LayoutContent(); Render(); break;
+                    case "endSplit": EndSplit(); LayoutContent(); Render(); break;
                     case "close": Remove(t); break;
                     case "reorder":
                         if (c.index >= 0 && c.index < tabs.Count) { tabs.Remove(t); tabs.Insert(c.index,t); Render(); }
@@ -175,6 +189,7 @@ namespace WebX
                             if ((c.index & 2)!=0) kinds |= CoreWebView2BrowsingDataKinds.AllSite;
                             if ((c.index & 4)!=0) kinds |= CoreWebView2BrowsingDataKinds.DiskCache;
                             await profile.ClearBrowsingDataAsync(kinds);
+                            if ((c.index & 2)!=0) Send(new {kind="sitesCleared"});
                             if ((kinds & CoreWebView2BrowsingDataKinds.BrowsingHistory)!=0) {
                                 ClearRecovery(); Send(new { kind="cleared" });
                             }

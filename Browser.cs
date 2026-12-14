@@ -33,6 +33,9 @@ namespace WebX
         bool ready, dirty, full, catalog, manager;
         int sequence, top = 92, left, right;
         Tab active;
+        Tab sideTab;
+        bool rightFocused;
+        int splitPercent=50;
         Rectangle previousBounds;
         Rectangle normalBounds;
         bool wasMaximized;
@@ -47,8 +50,12 @@ namespace WebX
             public int Downloading;
             public string PlayerFilter;
             public int PlayerFilterRevision;
+            public readonly PageFilter Filter = new PageFilter();
             public DateTime HiddenAt = DateTime.UtcNow;
             public int Gain = 100, HomeZoom = 100;
+            public bool EqEnabled;
+            public int DelayMs;
+            public int[] Bands = new int[5];
             public int Hits;
             public ulong Navigation;
             public readonly HashSet<string> Domains = new HashSet<string>();
@@ -127,6 +134,7 @@ namespace WebX
                         await cleanup; Later(Close); return;
                     }
                 }
+                RememberWindow();
                 ready = false; updates.Stop(); sleepTimer.Stop(); };
             FormClosed += (s,e) => {
                 EndRecovery(); DisposeDownloads(); StopUpdates();
@@ -217,7 +225,11 @@ namespace WebX
                 normalBounds = Bounds;
                 int dark = 1;
                 DwmSetWindowAttribute(Handle, 20, ref dark, sizeof(int));
-                var loading = Task.Run(() => new Protection());
+                var loading = Task.Run(() => {
+                    var protection=new Protection();
+                    var engine=GuardEngine.Info;
+                    return protection;
+                });
                 await OpenEnvironment(Path.Combine(Program.Data, "Profile"));
                 guard = await loading;
                 if (IsDisposed) return;
@@ -257,8 +269,8 @@ namespace WebX
             {
                 case "index.html": type = "text/html; charset=utf-8"; break;
                 case "grabber.css": case "permissions.css": case "downloads.css": case "recovery.css": case "updates.css": case "navigation.css":
-                case "theme.css": case "settings.css": case "profile.css": case "panels.css": type = "text/css"; break;
-                case "grabber.js": case "permissions.js": case "downloads.js": case "recovery.js": case "updates.js": case "navigation.js":
+                case "library.css": case "theme.css": case "settings.css": case "profile.css": case "panels.css": type = "text/css"; break;
+                case "library.js": case "grabber.js": case "permissions.js": case "downloads.js": case "recovery.js": case "updates.js": case "navigation.js":
                 case "settings.js": case "profile.js": case "extended.js": case "hub.js": case "shell.js": case "sites.js": case "context.js": case "brands.js": case "icons.js": case "search.js": case "addressbar.js": type = "text/javascript; charset=utf-8"; break;
                 case "mark.png": type = "image/png"; break;
                 case "dusk.jpg": type = "image/jpeg"; break;
@@ -281,9 +293,11 @@ namespace WebX
             var a = active;
             Text = a.Private ? "Private browsing  –  WebX" : profileLabel + windowLabel + a.Title + "  –  WebX";
             Send(new {
-                kind = "state", active = a.Id, folder=FolderName(), extensionsReady, gain = a.Gain, privateWindow, options = Options(a), startup = !Environment.GetCommandLineArgs().Skip(1).Any(),
+                kind = "state", active = a.Id, folder=FolderName(), extensionsReady, gain = a.Gain,
+                sideTab=sideTab==null?0:sideTab.Id, splitPercent, rightFocused, engineRules=GuardEngine.Info.rules,
+                eqEnabled = a.EqEnabled, bands = a.Bands, delayMs = a.DelayMs, privateWindow, options = Options(a), startup = !Environment.GetCommandLineArgs().Skip(1).Any(),
                 hardwareAcceleration, accelerationPending = hardwareAcceleration != accelerationAtStartup,
-                tabs = tabs.Select(t => new { id=t.Id, title=t.Title, url=t.Url, icon=t.Icon, busy=t.Busy, hidden=t.Private, audio=t.Audio, muted=t.Muted, sleeping=t.Sleeping||t.Deferred }).ToArray(),
+                tabs = tabs.Select(t => new { id=t.Id, title=t.Title, url=t.Url, icon=t.Icon, busy=t.Busy, hidden=t.Private, canSleep=CanSleepTab(t), audio=t.Audio, muted=t.Muted, sleeping=t.Sleeping||t.Deferred }).ToArray(),
                 back = a.View != null || a.Prev != null, forward = a.Next != null || (a.Core != null && a.Core.CanGoForward),
                 host = Protection.Host(a.Url), enabled = guard.Enabled(Protection.Host(a.Url), a.Private),
                 hits = a.Hits, domains = a.Domains.Take(60).ToArray(), rules = guard.Count, updating = guard.Updating,
@@ -295,11 +309,43 @@ namespace WebX
         void LayoutContent()
         {
             if (sizingPlayer || active == null || active.View == null || WindowState == FormWindowState.Minimized) return;
-            if(manager && !full){active.View.Visible=false;return;}
-            active.View.Visible = !catalog || full;
+            bool visible=full || (!catalog && !manager);
+            active.View.Visible = visible;
             int x = full ? 0 : left, y = full ? 0 : top;
             var target = new Rectangle(x,y, Math.Max(1, ClientSize.Width-x-(full ? 0 : right)), Math.Max(1, ClientSize.Height-y));
+            if(sideTab!=null && sideTab.View!=null)
+            {
+                bool both=visible && !full && target.Width>180;
+                sideTab.View.Visible=both;
+                if(both)
+                {
+                    int divider=(target.Width-5)*splitPercent/100;
+                    var first=new Rectangle(x,y,divider,target.Height);
+                    var second=new Rectangle(x+divider+5,y,target.Width-divider-5,target.Height);
+                    sideTab.View.Bounds=rightFocused?first:second;
+                    target=rightFocused?second:first;
+                }
+            }
             if (active.View.Bounds != target) active.View.Bounds = target;
+        }
+        void EndSplit()
+        {
+            var other=sideTab;
+            sideTab=null; rightFocused=false;
+            if(other!=null && other.View!=null)Background(other);
+        }
+        void SplitWith(Tab other)
+        {
+            if(active==null || active.View==null || full || other==active || other.Private!=active.Private ||
+                String.IsNullOrEmpty(other.Url))return;
+            EndSplit();
+            if(other.Deferred){other.Deferred=false;Go(other,other.Url);}
+            if(other.View==null)return;
+            sideTab=other;splitPercent=50;
+            Wake(other);
+            LayoutContent();
+            other.View.BringToFront();
+            Render();
         }
         void Window(bool hidden)
         {
@@ -382,7 +428,16 @@ namespace WebX
             DismissContext();
             HideSuggestions();
             if (full && t != active) Fullscreen();
-            if (active != null && active.View != null && t != active) Background(active);
+            if(t!=active && t==sideTab)
+            {
+                sideTab=active;
+                rightFocused=!rightFocused;
+            }
+            else if(t!=active)
+            {
+                EndSplit();
+                if(active!=null && active.View!=null)Background(active);
+            }
             if (t!=active) catalog=manager=false;
             active = t;
             if (t.Deferred) {
@@ -405,15 +460,16 @@ namespace WebX
             if (t == null || !tabs.Contains(t)) return;
             if(t.Private && !tabs.Any(x=>x!=t && x.Private) && !ConfirmDownloadExit(true))return;
             if (full && t == active) Fullscreen();
+            Tab paired=t==active?sideTab:null;
+            if(t==active || t==sideTab)EndSplit();
             int index = tabs.IndexOf(t);
             tabs.Remove(t);
-            if (!t.Private && t.Url.Length > 0) closed.Push(t.Url);
-            if (closed.Count > 25) closed = new Stack<string>(closed.Take(25).Reverse());
+            RememberClosed(t);
             DropView(t);
             if (!tabs.Any(x => x.Private)) { guard.ResetPrivate(); ResetPrivateOptions(); ClearPrivateDownloads(); }
             if (tabs.Count == 0 && privateWindow) { active = null; Close(); }
             else if (tabs.Count == 0) { active = null; Add(null,false,true); }
-            else if (t == active) SelectTab(tabs[Math.Min(index,tabs.Count-1)]);
+            else if (t == active) SelectTab(paired??tabs[Math.Min(index,tabs.Count-1)]);
             else Render();
         }
         void DropView(Tab t)
@@ -424,6 +480,7 @@ namespace WebX
         }
         void ToHome(bool back)
         {
+            EndSplit();
             if (active.View == null) { Shell("address"); return; }
             if (full) Fullscreen();
             var t = active;

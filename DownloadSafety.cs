@@ -13,6 +13,12 @@ namespace WebX
         static readonly Regex Reserved=new Regex(@"^(CON(IN\$|OUT\$)?|PRN|AUX|NUL|CLOCK\$|COM[0-9¹²³]|LPT[0-9¹²³]) *(?:\.|$)",IgnoreCase);
         static readonly Regex Active=new Regex(@"\.(exe|bat|cmd|msi|msp|mst|com|scr|cpl|msc|dll|sys|pif|lnk|url|scf|hta|htm|html|mht|svg|js|jse|vbs|vbe|wsf|wsh|reg|ps1|psm1|psd1|inf|ins|chm|application|appref-ms|appx|msix|msixbundle|appinstaller|jar|sct|gadget|settingscontent-ms|library-ms|search-ms|theme|themepack|diagcab|rdp|shb|shs|wsc|iso|img|vhdx?)$",IgnoreCase);
 
+        public static bool IsActiveContent(string name)
+        {
+            return Active.IsMatch(name) || name.Equals("desktop.ini",StringComparison.OrdinalIgnoreCase) ||
+                name.Equals("autorun.inf",StringComparison.OrdinalIgnoreCase);
+        }
+
         public static string SafeName(string name)
         {
             // Treat server-provided names as plain text. Never accept directories or streams.
@@ -26,8 +32,7 @@ namespace WebX
                 if(char.IsHighSurrogate(name[n-1]))n--;
                 name=name.Substring(0,n).TrimEnd(' ','.')+ext;
             }
-            if(Active.IsMatch(name) || name.Equals("desktop.ini",StringComparison.OrdinalIgnoreCase) ||
-                name.Equals("autorun.inf",StringComparison.OrdinalIgnoreCase))name+=".download";
+            if(IsActiveContent(name))name+=".download";
             return name;
         }
 

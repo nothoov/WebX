@@ -146,7 +146,7 @@ namespace WebX
         void ClearRecovery()
         {
             // History clearing is also relayed to the other open windows.
-            closed.Clear();
+            ClearRecent();
             if(recoveryTimer!=null)recoveryTimer.Stop();
             trackedLinks=recoveryEnabled?RegularLinks():new string[0];
             CloseOffer(true);

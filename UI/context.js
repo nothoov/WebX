@@ -90,10 +90,10 @@ function saveSession(){
 // A late title change must never recreate a cleared visit or reorder history.
 window.chrome.webview.addEventListener('message',({data:m})=>{
     if(m.kind!=='visitTitle'||!prefs.saveHistory)return;
-    const visit=historyLog.find(h=>h.url===m.url);
+    const visit=recentVisits.find(h=>h.url===m.url);
     if(!visit||visit.title===m.title)return;
     visit.title=m.title;
-    save('history',historyLog);
+    save('history',recentVisits);
     if(pane==='history'&&!active.hidden)drawResults();
 });
 window.addEventListener('storage',e=>{
@@ -108,9 +108,11 @@ window.addEventListener('storage',e=>{
         mark();
         if(pane==='bookmarks')refreshBookmarkResults();
     }
-    if(e.key==='history'){
-        historyLog=read('history',[]);
-        if(pane==='history'&&!active.hidden)drawResults();
+    if(e.key==='history'||e.key==='importedHistory'){
+        recentVisits=read('history',[]);
+        importedVisits=read('importedHistory',[]);
+        historyLog=combineVisits(recentVisits,importedVisits);
+        if(pane==='history'&&!active.hidden)drawPane();
     }
     if(e.key==='shortcuts'){shortcuts=read('shortcuts',[]);drawLinks()}
 });

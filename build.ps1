@@ -16,17 +16,43 @@ if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $sha) { throw 'W
 Expand-Archive -LiteralPath $zip -DestinationPath $sdk -Force
 Push-Location -LiteralPath $PSScriptRoot
 try {
+    # Build the pinned x64 engine from source. Embed the result so a portable
+    # installation and the single-executable updater use the same library.
+    $native = Join-Path $CacheDir 'guard-target'
+    $cargo = (Get-Command cargo.exe -ErrorAction Stop).Source
+    $hostTriple = (& rustc.exe -vV | Select-String '^host: ').Line
+    if ($hostTriple -notmatch '^host: x86_64-pc-windows-(gnu|msvc)$') { throw 'Build with x64 Rust for Windows.' }
+    $rustArgs = @('--manifest-path','GuardEngine\Cargo.toml','--locked','--release','--target-dir',$native)
+    & $cargo build @rustArgs
+    if ($LASTEXITCODE) { throw 'Guard engine compilation failed.' }
+    if ($Test) {
+        & $cargo test @rustArgs
+        if ($LASTEXITCODE) { throw 'Guard engine checks failed.' }
+    }
+    $packed = Join-Path $CacheDir 'guard.dll.gz'
+    $dllFile = [IO.File]::OpenRead("$native\release\webx_guard.dll")
+    try {
+        $outStream = [IO.File]::Create($packed)
+        try {
+            $gzip = [IO.Compression.GZipStream]::new($outStream,[IO.Compression.CompressionLevel]::Optimal)
+            try { $dllFile.CopyTo($gzip) } finally { $gzip.Dispose() }
+        } finally { $outStream.Dispose() }
+    } finally { $dllFile.Dispose() }
     $options = @('/nologo','/platform:x64','/optimize+','/codepage:65001','/target:winexe',"/out:$OutDir\WebX.exe",
         '/win32icon:Art\WebX.ico','/win32manifest:WebX.manifest','/r:System.Web.Extensions.dll','/r:System.Net.Http.dll',
         '/r:System.Security.dll','/r:System.IO.Compression.dll','/r:System.IO.Compression.FileSystem.dll',
         '/resource:Audio.js,booster','/resource:Playback.js,playback','/resource:Rules\normal.txt.gz,rules','/resource:Art\dusk.jpg,dusk.jpg','/resource:Art\WebX.ico,icon',
+        "/resource:$packed,guard.dll.gz",'/resource:GuardCosmetics.js,guard.cosmetics',
         "/resource:$sdk\runtimes\win-x64\native\WebView2Loader.dll,loader")
+    foreach ($asset in 'filters.txt.gz','trusted.txt.gz','resources.json.gz') {
+        $options += "/resource:Rules\Guard\$asset,$asset"
+    }
     foreach ($dll in 'Microsoft.Web.WebView2.Core','Microsoft.Web.WebView2.WinForms') {
         $options += "/r:$sdk\lib\net462\$dll.dll"
         $options += "/resource:$sdk\lib\net462\$dll.dll,$dll"
     }
     foreach ($file in Get-ChildItem -LiteralPath UI -File) { $options += "/resource:$($file.FullName),$($file.Name)" }
-    $notices = @('WebX 0.2.3', 'WebX Guard includes an unmodified HaGeZi Multi NORMAL list (GPL-3.0).',
+    $notices = @('WebX 0.2.4', 'WebX Guard includes an unmodified HaGeZi Multi NORMAL list (GPL-3.0).',
         'Source and updates at https://github.com/hagezi/dns-blocklists', 'The bundled list is in Rules/normal.txt.gz in the source package.', '',
         (Get-Content -Raw -LiteralPath 'Brands.md'))
     foreach ($file in Get-ChildItem -LiteralPath Notices -File) { $notices += @('', $file.Name,'', (Get-Content -Raw -LiteralPath $file.FullName)) }
@@ -37,9 +63,10 @@ try {
     & $compiler @options
     if ($LASTEXITCODE) { throw 'WebX build failed.' }
     if ($Test) {
-        foreach ($name in 'Address','Guard','CleanLink','WindowsDefaults','ReleasePackage','DownloadSafety') {
+        foreach ($name in 'Address','Guard','CleanLink','WindowsDefaults','ReleasePackage','DownloadSafety','BrowserImport') {
             $sources = @("$name.cs")
             if ($name -eq 'CleanLink') { $sources += 'Address.cs' }
+            if ($name -eq 'BrowserImport') { $sources += 'Address.cs','/define:IMPORT_TEST','/r:System.Web.Extensions.dll','/platform:x64' }
             if ($name -eq 'ReleasePackage') {
                 $sources += '/r:System.Web.Extensions.dll','/r:System.IO.Compression.dll','/r:Microsoft.CSharp.dll'
             }

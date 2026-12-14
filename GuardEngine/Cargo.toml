@@ -1,0 +1,20 @@
+[package]
+name = "webx_guard"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+# WebView2 can call the shared engine from different window threads. Keep
+# the thread-safe backend and the metadata counters, without raw rule text.
+adblock = { version = "=0.13.7", default-features = false, features = ["embedded-domain-resolver", "full-regex-handling", "css-validation", "debug-info"] }
+serde_json = "1"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+panic = "unwind"

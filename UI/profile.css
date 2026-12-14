@@ -7,6 +7,13 @@
 #panel.catalog #wx-preview {flex:1 1 100%;background:var(--page);padding:16px;border-radius:12px;overflow-wrap:anywhere;user-select:text}
 #panel.catalog #wx-preview .wx-url {margin-top:14px}
 #panel.catalog #wx-preview .checkrow {align-items:center}
+#panel.catalog #wx-transfer {flex:1 1 100%;min-width:0;padding:16px;border-radius:12px;background:var(--page)}
+#panel.catalog #wx-transfer select {max-width:100%;display:block;margin:8px 0 12px}
+#panel.catalog #wx-transfer .checkrow {align-items:center;justify-content:flex-start;gap:10px}
+#panel.catalog #wx-transfer .wx-url {margin:14px 0}
+#panel.catalog #wx-transfer>button {margin-top:10px}
+#panel.catalog #content #wx-transfer-status:not(:empty) {color:var(--blue);margin:0 0 12px}
+#panel.catalog #wx-source[aria-expanded=true] svg {transform:rotate(180deg)}
 @container (width < 800px) {
     #panel.catalog #wx-avatars {margin-left:0;gap:4px}
     #panel.catalog #wx-avatars button {width:35px;height:35px}

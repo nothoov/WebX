@@ -45,6 +45,8 @@ namespace WebX
             env = await CoreWebView2Environment.CreateAsync(null, Program.Data, options);
             if (!String.Equals(env.UserDataFolder, Program.Data, StringComparison.OrdinalIgnoreCase))
                 throw new Exception("Unexpected profile");
+            await CheckMediaMenu();
+            await CheckPendingDownload();
             await CheckRetirement("home");
             await CheckRetirement("close");
             await CheckRetirement("private");
@@ -68,6 +70,95 @@ namespace WebX
                 while (!String.IsNullOrEmpty(await reader.ReadLineAsync())) {}
                 return client;
             }
+        }
+
+        async Task CheckMediaMenu()
+        {
+            var server=new TcpListener(IPAddress.Loopback,0);
+            server.Start();
+            try{
+                var tab=Add("http://127.0.0.1:"+((IPEndPoint)server.LocalEndpoint).Port+"/video",false,true);
+                using(var client=await AcceptRequest(server))
+                using(var stream=client.GetStream()){
+                    var page="<body style='margin:0'><video width=240 height=180></video>"+
+                        "<script>document.oncontextmenu=e=>e.preventDefault()</script></body>";
+                    var response=Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nConnection: close\r\nContent-Length: "+page.Length+"\r\n\r\n"+page);
+                    await stream.WriteAsync(response,0,response.Length);
+                }
+                await Expect(()=>!tab.Busy && tab.Core!=null,"Media fixture navigation");
+                bool seen=false;
+                tab.Core.ContextMenuRequested+=(s,e)=>{
+                    e.Handled=true;
+                    var first=e.MenuItems.FirstOrDefault();
+                    seen=first!=null && first.Kind==CoreWebView2ContextMenuItemKind.Submenu &&
+                        first.Children.Count==2 && first.Children[0].Label.Contains("MP4") && first.Children[1].Label.Contains("MP3");
+                };
+                await tab.Core.CallDevToolsProtocolMethodAsync("Emulation.setFocusEmulationEnabled","{\"enabled\":true}");
+                await tab.Core.ExecuteScriptAsync("const player=document.querySelector('video');player.tabIndex=1;player.focus()");
+                // The hidden controller may need an extra compositor frame before hit testing.
+                for(int attempt=0;attempt<4 && !seen;attempt++){
+                    await Task.Delay(280);
+                    foreach(string type in new[]{"mousePressed","mouseReleased"})
+                        await tab.Core.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent",json.Serialize(new {
+                            type,x=25,y=25,button="right",buttons=type=="mousePressed"?2:0,clickCount=1}));
+                    await Task.Delay(100);
+                }
+                await Expect(()=>seen,"Media menu missing");
+                Remove(tab);
+                Console.WriteLine("PASS native video context menu with MP4 and MP3 choices");
+            }finally{server.Stop();}
+        }
+
+        async Task CheckPendingDownload()
+        {
+            // A pending browser decision can outlive the response body.
+            // Hold a native deferral with harmless text and a real controller.
+            var server=new TcpListener(IPAddress.Loopback,0);
+            server.Start();
+            CoreWebView2Deferral decision=null;
+            try
+            {
+                string url="http://127.0.0.1:"+((IPEndPoint)server.LocalEndpoint).Port+"/pending";
+                var tab=Add(url,false,true);
+                using(var client=await AcceptRequest(server))
+                using(var stream=client.GetStream())
+                {
+                    var core=tab.Core;
+                    bool handled=true;
+                    core.DownloadStarting+=(s,e)=>{ handled=e.Handled;decision=e.GetDeferral(); };
+                    var reply=Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\n"+
+                        "Content-Disposition: attachment; filename=\"review.html\"\r\nContent-Length: 5\r\nConnection: close\r\n\r\nhello");
+                    await stream.WriteAsync(reply,0,reply.Length);
+                    await Expect(()=>decision!=null && transfers.Any(f=>f.Owner==tab && f.Bytes==5),"Missing pending download");
+                    var transfer=transfers.Single(f=>f.Owner==tab);
+                    var op=transfer.Operation;
+                    if(handled || op.State!=CoreWebView2DownloadState.InProgress || transfer.DisplayStatus!="finalizing")
+                        throw new Exception("Active content hid the native dialog or finished early");
+                    transfer.FinishingSince-=6*System.Diagnostics.Stopwatch.Frequency;
+                    manager=true;
+                    LayoutContent();
+                    DownloadCommand("review",transfer.Id);
+                    await Expect(()=>core.IsDefaultDownloadDialogOpen,"Native review dialog unavailable");
+                    if(manager || transfer.DisplayStatus!="review" || !transfer.Pending || tab.Downloading!=1)
+                        throw new Exception("Review lost the pending transfer");
+                    core.CloseDefaultDownloadDialog();
+                    var retained=tab.View;
+                    ToHome(false);
+                    await Expect(()=>core.Source=="about:blank" && !retained.IsDisposed,"Controller not retained");
+                    DownloadCommand("review",transfer.Id);
+                    await Expect(()=>core.IsDefaultDownloadDialogOpen,"No review after leaving the website");
+                    core.CloseDefaultDownloadDialog();
+                    decision.Complete();
+                    decision=null;
+                    await Expect(()=>transfer.Status=="done" && transfer.Operation==null,"Native completion missed");
+                    if(op.State!=CoreWebView2DownloadState.Completed || transfer.Pending || !retained.IsDisposed ||
+                        File.ReadAllText(Path.Combine(downloadFolder,"review.html"))!="hello")
+                        throw new Exception("Incorrect native result");
+                    Remove(tab);
+                    Console.WriteLine("PASS all bytes received, review, then native completion");
+                }
+            }
+            finally { if(decision!=null)decision.Complete();server.Stop(); }
         }
 
         async Task CheckRetirement(string scenario)

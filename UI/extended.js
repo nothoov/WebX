@@ -105,7 +105,8 @@ function extendedMarkup(key){
         case 'extensions':return settingRow('Browser extensions','Install a compatible unpacked extension from a folder you trust. Extensions are available in regular tabs.',act('add','Load unpacked'))+
             `<div class="wx-row wx-stack" id="addons"><p>Open Extensions to load your installed extensions.</p></div>`;
         case 'autofill':return settingRow('Address autofill','Let the browser offer to save and fill form details in regular tabs.',switchPref('autofill','Address autofill'))+
-            settingRow('Offer to save passwords','Let the browser offer to save passwords for this WebX profile.',switchPref('passwords','Offer to save passwords'));
+            settingRow('Offer to save passwords','Ask to save new logins in regular tabs. WebX can still suggest passwords you saved earlier when this is off.',switchPref('passwords','Offer to save passwords'))+
+            settingRow('Use your existing logins','WebX can’t import saved passwords or signed-in sessions directly. Sign in once and choose Save, or use a password manager. Bitwarden’s desktop app can import saved logins from your browser.',act('login-guide','Bitwarden guide'));
         case 'language':return settingRow('Preferred website language','Requests this language when you load a page. Sites choose which languages they support. The WebX interface stays in English.',choosePref('language',[
             ['','System default'],['en-US','English (US)'],['en-GB','English (UK)'],['es','Español'],['fr','Français'],['de','Deutsch'],['it','Italiano'],['pt-BR','Português'],['nl','Nederlands'],['pl','Polski'],['ru','Русский'],['tr','Türkçe'],['ar','العربية'],['hi','हिन्दी'],['zh-CN','简体中文'],['zh-TW','繁體中文'],['ja','日本語'],['ko','한국어']
         ]));
@@ -141,6 +142,7 @@ function bindExtendedSettings(){
     $('option-default').onclick=()=>send('defaultApps');
     $('option-pin').onclick=()=>send('pin');
     $('option-add').onclick=()=>send('extensions',{field:'add'});
+    $('option-login-guide').onclick=()=>go('https://bitwarden.com/help/import-from-chrome/',true);
     $('option-folder').onclick=()=>send('chooseDownloads');
     $('option-open').onclick=()=>send('folder');
     $('option-reset').onclick=()=>$('resetcheck').hidden=false;
