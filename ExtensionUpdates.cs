@@ -126,9 +126,9 @@ namespace WebX
             if(new FileInfo(path).Length>1024*1024 || (File.GetAttributes(oldFolder)&FileAttributes.ReparsePoint)!=0 ||
                 (File.GetAttributes(path)&FileAttributes.ReparsePoint)!=0)throw new InvalidDataException();
             string oldManifest=ExtensionTarget.PublisherManifest(File.ReadAllText(path),previous.worker);
-            // Previously installed store popups can gain worker support on the
-            // same version. Re-download from the signed source once in that case.
-            bool migrate=!previous.contextReady && !String.IsNullOrEmpty(previous.popup);
+            // Re-stage older store copies once from the signed source if they
+            // predate popup targeting or action-only worker support.
+            bool migrate=String.IsNullOrEmpty(previous.popup) ? previous.targetVersion<2 : !previous.contextReady;
             var next=await ExtensionStore.Fetch(id,env.BrowserVersionString,ExtensionRoot,token,migrate?null:previous.version);
             if(next==null)return ClearWithdrawnReview(id,previous);
             bool keep=false;
@@ -148,6 +148,7 @@ namespace WebX
                 }
                 if(!needsReview)ExtensionTarget.Prepare(next);
                 next.Links.contextReady=true;
+                next.Links.targetVersion=2;
                 using(var change=ExtensionChange())
                 {
                     // Never re-enable a disabled extension, undo removal or

@@ -42,7 +42,7 @@ namespace WebX
 
         async void Extensions(string action, string id,int tabId,int anchorX,int anchorY)
         {
-            var clickedView = action=="popup" && RegularWindow() && tabId==active.Id ? active.Core : null;
+            var clickedView = (action=="popup" || action=="click") && RegularWindow() && tabId==active.Id ? active.Core : null;
             if (action=="cancelStore")
             {
                 if(storeRequest!=null)storeRequest.Cancel();
@@ -107,10 +107,19 @@ namespace WebX
                         status = await AddExtension(profile,action == "zip");
                     }
                     else if (action == "enable" || action == "disable" || action == "remove" ||
-                             action == "popup" || action == "options")
+                             action == "popup" || action == "options" || action=="click")
                     {
                         var extension = installed.FirstOrDefault(x => x.Id == id && ManagedExtension(x));
                         if (extension == null) status = "This extension is no longer installed.";
+                        else if (action=="click")
+                        {
+                            if(!extension.IsEnabled || !ExtensionPackage.Read(ExtensionRoot,id).action)
+                                status="This extension action is unavailable.";
+                            else if(clickedView==null || active.Id!=tabId || active.Core!=clickedView)
+                                status="Open a website to run this extension.";
+                            else status=await RunExtensionAction(clickedView,id);
+                            if(status!="") Notify(status);
+                        }
                         else if (action == "popup" || action == "options")
                         {
                             var pages = ExtensionPackage.Read(ExtensionRoot,id);
@@ -171,7 +180,7 @@ namespace WebX
                             iconBudget-=icon.Length;
                         }
                         return new { id = x.Id, name = ExtensionText(x.Name), enabled = x.IsEnabled,
-                            icon, pages.version, pages.store, pages.reviewVersion,
+                            icon, pages.version, pages.store, pages.reviewVersion, pages.action,
                             popup = ExtensionPackage.PageUrl(x.Id,pages.popup) != null,
                             options = ExtensionPackage.PageUrl(x.Id,pages.options) != null };
                     })
@@ -198,6 +207,35 @@ namespace WebX
                 }
                 if (temporary != null) temporary.Dispose();
             }
+        }
+
+        async Task<string> RunExtensionAction(CoreWebView2 clickedView,string id)
+        {
+            if(!RegularWindow() || active.Core!=clickedView || active.Busy)return "Wait for the page to load.";
+            var tab=active;
+            var navigation=tab.Navigation;
+            using(var helper=new WebView2 {Visible=false,AllowExternalDrop=false})
+            try
+            {
+                Controls.Add(helper);
+                var options=env.CreateCoreWebView2ControllerOptions();
+                options.ProfileName="Browser";
+                await helper.EnsureCoreWebView2Async(env,options);
+                if(!RegularWindow() || active!=tab || active.Core!=clickedView || tab.Navigation!=navigation)return "";
+                var core=helper.CoreWebView2;
+                core.Settings.AreHostObjectsAllowed=false;
+                core.Settings.IsWebMessageEnabled=false;
+                core.Settings.IsPasswordAutosaveEnabled=false;
+                core.Settings.IsGeneralAutofillEnabled=false;
+                core.NavigationStarting+=(s,e)=>e.Cancel=e.Uri!="chrome-extension://"+id+"/webx-action.html" ||
+                    !RegularWindow() || active!=tab || tab.Core!=clickedView || tab.Navigation!=navigation;
+                core.NewWindowRequested+=(s,e)=>e.Handled=true;
+                core.DownloadStarting+=(s,e)=>e.Cancel=true;
+                core.LaunchingExternalUriScheme+=(s,e)=>e.Cancel=true;
+                core.PermissionRequested+=(s,e)=>{e.SavesInProfile=false;e.State=CoreWebView2PermissionState.Deny;};
+                return await ExtensionTarget.Click(clickedView,core,id);
+            }
+            catch(Exception){return "WebX couldn’t run this extension on the current page.";}
         }
 
         // An extension page has its own controller in the regular profile.
@@ -353,6 +391,7 @@ namespace WebX
                     return "The extension manifest changed. Select the folder again to review it.";
                 ExtensionTarget.Prepare(package);
                 package.Links.contextReady=true;
+                package.Links.targetVersion=2;
                 using(var change=ExtensionChange())
                 {
                     CoreWebView2BrowserExtension added;

@@ -22,6 +22,8 @@ namespace WebX
             public string version { get; set; }
             public string worker { get; set; }
             public bool contextReady { get; set; }
+            public bool action { get; set; }
+            public int targetVersion { get; set; }
             public string reviewVersion { get; set; }
             public bool store { get; set; }
         }

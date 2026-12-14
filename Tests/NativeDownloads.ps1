@@ -21,7 +21,7 @@ try {
     Copy-Item -LiteralPath "$scratch\sdk\runtimes\win-x64\native\WebView2Loader.dll" -Destination $scratch
     $argsList = @('/nologo','/platform:x64','/codepage:65001','/main:WebX.Browser',"/out:$scratch\$suite.exe",
         '/r:System.Web.Extensions.dll','/r:System.Net.Http.dll','/r:System.Security.dll','/resource:YouTubePlayer.js,guard.youtube',
-        '/r:System.IO.Compression.dll','/r:System.IO.Compression.FileSystem.dll',
+        '/r:System.IO.Compression.dll','/r:System.IO.Compression.FileSystem.dll','/resource:MiniMedia.js,music',
         '/resource:Art\WebX.ico,icon','/resource:Rules\normal.txt.gz,rules','/resource:VideoResume.js,video.resume','/resource:FillLogin.js,login.fill','/resource:Audio.js,booster','/resource:Playback.js,playback')
     if ($YouTube) {
         if (!(Test-Path -LiteralPath "$cache\guard.dll.gz")) { throw 'Run build.ps1 to build WebX Guard first.' }

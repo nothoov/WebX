@@ -65,7 +65,7 @@ namespace WebX
             page.Settings.IsWebMessageEnabled = false;
             var loaded = new TaskCompletionSource<bool>();
             page.NavigationCompleted += (s,e) => loaded.TrySetResult(e.IsSuccess);
-            // A silent 8-bit PCM clip for the real media-element binding.
+            // Four seconds of silent 8-bit PCM, long enough for a real seek.
             var folder = Directory.CreateDirectory(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "site")).FullName;
             File.WriteAllText(Path.Combine(folder, "index.html"), @"<audio loop></audio><iframe srcdoc='<p>child</p>'></iframe>
                 <script>
@@ -78,8 +78,8 @@ namespace WebX
                             return f;
                         }
                     };
-                    const header = atob('UklGRiQCAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQACAAA=');
-                    player.src = 'data:audio/wav;base64,' + btoa(header + '\x80'.repeat(512));
+                    const header = atob('UklGRiR9AABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQB9AAA=');
+                    player.src = 'data:audio/wav;base64,' + btoa(header + '\x80'.repeat(32000));
                     player.play().catch(e => window.signalResult=String(e));
                 </script>");
             page.SetVirtualHostNameToFolderMapping("audio.test", folder, CoreWebView2HostResourceAccessKind.DenyCors);
@@ -87,6 +87,7 @@ namespace WebX
             page.Navigate(active.Url);
             Check(await loaded.Task, "Synthetic page");
             await AwaitAudio(page, "player.readyState > 0 && !player.paused && !window[key]", "Default audio remains direct");
+            await TestMusicRouting(page);
             var signals = File.ReadAllText(Path.Combine("Tests", "AudioSignals.js"));
             await page.ExecuteScriptAsync(signals + "((window,document,AudioContext) => " + booster.Value +
                 ").then(result => window.signalResult=result, e => window.signalResult=String(e))");
@@ -136,6 +137,47 @@ namespace WebX
 
             if (Environment.GetEnvironmentVariable("WEBX_TEST_PIP") == "1")
                 await TestMiniPlayer(page);
+        }
+
+        async Task TestMusicRouting(CoreWebView2 page)
+        {
+            await page.ExecuteScriptAsync(@"navigator.mediaSession.metadata =
+                new MediaMetadata({title:'  Synthetic   track ', artist:'WebX fixture'});");
+            await AwaitAudio(page, "player.seekable.length > 0", "Audio has a seekable range");
+            var main = await ReadTrack(active, null);
+            Check(main != null && main.playing && main.index == 0 && main.canPlay && main.canSeek &&
+                main.canVolume && main.duration == 4 && main.title == "Synthetic track" && main.artist == "WebX fixture",
+                "Music reads media session metadata and player capabilities");
+            Check(await MusicScript(active, null, "pause", main.index, 0) == "true" &&
+                await MusicScript(active, null, "volume", main.index, 0.375) == "true" &&
+                await MusicScript(active, null, "seek", main.index, 1.5) == "true", "Music accepts pause, volume and seek");
+            await AwaitAudio(page, "player.paused && !player.seeking && Math.abs(player.currentTime-1.5)<.01",
+                "Music seeks the paused player");
+            Check(await MusicScript(active, null, "volume", main.index, 2) == "false" &&
+                await MusicScript(active, null, "seek", main.index, 5) == "false", "Music rejects out-of-range controls");
+
+            // The playing child must take precedence over the paused top document.
+            await page.ExecuteScriptAsync(@"
+                const embedded = frames[0].document.createElement('audio');
+                frames[0].document.body.appendChild(embedded);
+                embedded.title = 'Frame track';
+                embedded.loop = true;
+                embedded.src = player.src;
+                embedded.play().catch(e => window.signalResult=String(e));");
+            await AwaitAudio(page, "embedded.readyState > 0 && !embedded.paused", "Embedded audio playing");
+            var child = await FindTrack(active);
+            Check(child != null && child.Frame != null && child.playing && child.title == "Frame track",
+                "Music finds the playing frame over a paused parent");
+            Check(await MusicScript(active, child.Frame, "volume", child.index, 0.25) == "true" &&
+                await MusicScript(active, child.Frame, "pause", child.index, 0) == "true" &&
+                await page.ExecuteScriptAsync("embedded.paused && embedded.volume===.25") == "true",
+                "Music controls the chosen frame");
+            var paused = await ReadTrack(active, null);
+            Check(paused != null && !paused.playing && paused.volume == 0.375 && Math.Abs(paused.position-1.5) < .01,
+                "Frame commands preserve parent volume and position");
+            await page.ExecuteScriptAsync("embedded.remove(); navigator.mediaSession.metadata=null; player.volume=1");
+            Check(await MusicScript(active, null, "play", main.index, 0) == "true", "Music resumes the parent");
+            await AwaitAudio(page, "!player.paused && !window[key]", "Music playback stays direct");
         }
 
         async Task TestMiniPlayer(CoreWebView2 page)

@@ -2,6 +2,7 @@
 'use strict';
 const initialPrefs={wall:'dusk',memory:0,side:false,light:false,clock:true,quick:true,engine:'Google',startup:'new',fullurl:false,
     strictDefault:false,saveHistory:true,videoResume:true,language:'',autofill:false,passwords:false,ask:false,folder:'',pageZoom:100,
+    miniOnMinimize:false,minimizeToTray:false,
     large:false,compact:false,collapsed:false,motion:false,blank:false,autoUpdates:true,extensionUpdates:true,bookmarkBar:false,profileName:'',profileIcon:'🌎'};
 const settingPaths={home:'',look:'appearance',defaults:'defaultbrowser',guard:'guard',privacy:'privacy',search:'search',extensions:'extensions',
     permissions:'permissions',autofill:'autofill',language:'languages',files:'downloads',access:'accessibility',system:'system',reset:'reset',about:'help'};
@@ -79,6 +80,7 @@ function updatePreferences(){
     const {autofill,passwords,ask,strictDefault,language,pageZoom,folder}=prefs;
     send('prefs',{prefs:{autofill,passwords,ask,strictDefault,language,pageZoom:+pageZoom,folder,
         noHistory:!prefs.saveHistory,noVideoResume:!prefs.videoResume,noExtensionUpdates:!prefs.extensionUpdates,
+        miniOnMinimize:!!prefs.miniOnMinimize,minimizeToTray:!!prefs.minimizeToTray,
         profile:prefs.profileName?`${prefs.profileIcon} ${prefs.profileName}`:''}});
 }
 const settingRow=(name,desc,control)=>`<div class="wx-row"><div class="wx-label"><strong>${name}</strong><p>${desc}</p></div>${control}</div>`;
@@ -122,7 +124,7 @@ function extendedMarkup(key){
                 <div class="wx-label"><strong>Installed in regular tabs</strong></div>
                 <div id="addons"><p>Open Extensions to view your list.</p></div></div>
             <div class="wx-row"><div class="wx-label"><strong>Compatibility</strong>
-                <p>Open a toolbar popup on the page you want to use. WebX directs supported actions to that tab. Some extensions need a native Chrome toolbar click. Update ZIPs and unpacked folders manually.</p></div></div>`;
+                <p>Click a toolbar icon to open its popup or run its command on the current tab. Some extensions need Chrome’s temporary site access or side panel. Update ZIPs and unpacked folders manually.</p></div></div>`;
         case 'autofill':return settingRow('WebX passwords','Add or edit logins and choose which accounts sign in automatically. Use the key in the address bar to fill a saved login.',act('logins','Manage passwords'))+
             settingRow('Import passwords','Choose a CSV exported from your password manager. WebX previews the count before importing. Delete the unencrypted CSV afterward.',act('import-logins','Import CSV'))+
             settingRow('Offer to save passwords','Let WebView2 save new logins in regular tabs. These are stored separately from WebX passwords.',switchPref('passwords','Offer to save passwords'))+

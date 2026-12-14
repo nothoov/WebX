@@ -24,7 +24,7 @@ namespace WebX
         }
         void LowerTarget(Tab t)
         {
-            if (mode != 0 && t != active && t!=sideTab && t.Core != null)
+            if (mode != 0 && t != active && t!=sideTab && t!=musicTab && t.Core != null)
                 t.Core.MemoryUsageTargetLevel = CoreWebView2MemoryUsageTargetLevel.Low;
         }
         void Wake(Tab t)
@@ -48,7 +48,7 @@ namespace WebX
         async Task<bool> Sleep(Tab t, bool manual)
         {
             var view = t.View;
-            if (t == active || t==sideTab || t.Core == null || t.Audio || t.Busy || t.Downloading > 0 ||
+            if (t == active || t==sideTab || t==musicTab || t.Core == null || t.Audio || t.Busy || t.Downloading > 0 ||
                 t.Waiting || t.Sleeping || view.Visible) return false;
             double idle = (DateTime.UtcNow - t.HiddenAt).TotalSeconds;
             if (!manual && (mode == 0 || idle < (mode == 1 ? 300 : 10))) return false;
@@ -56,11 +56,11 @@ namespace WebX
             try
             {
                 await SaveVideoBeforeSleepAsync(t);
-                if (view!=t.View || IsDisposed || t.Core==null || t==active || t==sideTab ||
+                if (view!=t.View || IsDisposed || t.Core==null || t==active || t==sideTab || t==musicTab ||
                     t.Audio || t.Busy || t.Downloading>0 || view.Visible) return false;
                 bool accepted = await t.Core.TrySuspendAsync();
                 if (view != t.View || IsDisposed) return false;
-                if (t == active || t==sideTab || t.Audio || t.Downloading > 0 || (!manual && mode == 0))
+                if (t == active || t==sideTab || t==musicTab || t.Audio || t.Downloading > 0 || (!manual && mode == 0))
                 {
                     Wake(t);
                     return false;

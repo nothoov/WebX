@@ -206,7 +206,12 @@ namespace WebX
                 }
                 catch (Exception) { /* The tab or its icon may already have changed. */ }
             };
-            core.IsDocumentPlayingAudioChanged += (s,e) => { if (t.View == view) t.Audio = core.IsDocumentPlayingAudio; dirty = true; };
+            core.IsDocumentPlayingAudioChanged += (s,e) => {
+                if(t.View!=view)return;
+                t.Audio=core.IsDocumentPlayingAudio;
+                if(t.Audio)t.LastAudio=DateTime.UtcNow;
+                dirty=true;
+            };
             core.IsMutedChanged += (s,e) => { if (t.View == view) t.Muted = core.IsMuted; dirty = true; };
             core.NewWindowRequested += (s,e) => {
                 e.Handled = true;

@@ -18,7 +18,7 @@
 
 ## Get started
 
-This source tree builds **WebX 0.2.9**. [Download the Windows x64 ZIP](https://github.com/nothoov/WebX/releases/download/v0.2.9/WebX-v0.2.9-Windows-x64.zip) or [get the source](https://github.com/nothoov/WebX/releases/download/v0.2.9/WebX-v0.2.9-Source.zip).
+This source tree builds **WebX 0.2.10**. [Download the Windows x64 ZIP](https://github.com/nothoov/WebX/releases/download/v0.2.10/WebX-v0.2.10-Windows-x64.zip) or [get the source](https://github.com/nothoov/WebX/releases/download/v0.2.10/WebX-v0.2.10-Source.zip).
 
 1. Use the **Windows x64** ZIP to run WebX, or build from this source folder using the steps below.
 2. Extract the entire ZIP and keep the `Licenses` folder with `WebX.exe`.
@@ -60,11 +60,13 @@ WebX merges web bookmarks by URL. It checks for changes after edits and about on
 
 New extensions are pinned by default. Click an icon to open its popup, options or management page. The puzzle piece lists all enabled extensions, including icons that don’t fit in the toolbar. Use the pin beside an extension to hide or restore its icon. An initial appears when no suitable icon is available.
 
-**Use the current tab.** Open a website in a regular tab and click the extension icon. WebX directs supported tab queries from the popup and its background worker to that tab, even when another tab has the same URL. Extensions keep their existing permissions. WebX uses [WebView2’s extension API](https://learn.microsoft.com/en-us/microsoft-edge/webview2/reference/win32/icorewebview2profile7). Extensions that rely on a native Chrome toolbar click, a temporary [activeTab grant](https://developer.chrome.com/docs/extensions/develop/concepts/activeTab) or live badges may behave differently. Extensions stay off in private tabs.
+**Use the current tab.** Open a website in a regular tab and click the extension icon. WebX directs supported popup and worker queries to that tab, even when another tab has the same URL. For compatible Manifest V3 extensions without a popup, the toolbar can also run a command directly through the extension’s background worker.
+
+WebX uses [WebView2’s extension API](https://learn.microsoft.com/en-us/microsoft-edge/webview2/reference/win32/icorewebview2profile7). Extensions keep their existing permissions and stay off in private tabs. A WebX toolbar click cannot grant temporary [activeTab access](https://developer.chrome.com/docs/extensions/develop/concepts/activeTab). Extensions that depend on that grant, native side panels, dynamic popups or live badges may still have limited functionality.
 
 **Updates.** WebX checks enabled Chrome Web Store extensions about every six hours while a regular window is open. Checks send the extension ID, version and browser version to Google. WebX verifies package signatures and IDs, and asks you to review new access or changes to extension capabilities. Open **Settings → Extensions** (`webx://settings/extensions`) to review changes, check now or switch off automatic updates. Reload open pages after an update.
 
-For compatible store and ZIP extensions, WebX adds a small loader to its local copy so the worker can find the tab while the popup is open. The first update check can fetch an existing store extension again to add this support. To update a ZIP, install it again from its developer. Unpacked folders stay untouched and only get popup routing. Update those files yourself and keep the folder in place.
+For compatible store and ZIP extensions, WebX adds a small loader to its local copy so the worker can respond to toolbar clicks. Run **Check now** to refresh older store installations. Reinstall an older ZIP from its developer to get the new controls. Unpacked folders stay untouched and only get popup routing. Update those files yourself and keep the folder in place.
 
 ### Resume tabs and videos
 
@@ -151,11 +153,21 @@ When ad filtering is on, WebX Guard checks YouTube playback requests against the
 
 The **waveform** button opens the active tab’s volume slider. It adjusts supported players from 0% to 300% while they play. Click the percentage to return to 100%. High gain can distort sound. Protected streams and some embedded players control their own volume.
 
-Turn on **Equalizer** for five bands from 60 Hz to 12 kHz. Start with **Clear speech** for dialogue or **Bass boost** for music. If sound arrives before the picture, use **Audio delay** to add up to one second. In a regular tab, **Site preset** saves volume, EQ and delay for the current origin. Choose **Apply** when you want to reuse them. **Open mini player** detaches supported videos into a picture-in-picture window.
+Turn on **Equalizer** for five bands from 60 Hz to 12 kHz. Start with **Clear speech** for dialogue or **Bass boost** for music. If sound arrives before the picture, use **Audio delay** to add up to one second. In a regular tab, **Site preset** saves volume, EQ and delay for the current origin. Choose **Apply** when you want to reuse them. **Picture in picture** detaches supported videos into a floating video window.
 
 If sound drifts out of sync, try **Ctrl+Shift+Y**. WebX requests a short seek on a playing video, including in fullscreen. A fixed offset in the recording or audio device can remain. The waveform panel shows the video resolution, dropped frames and whether WebX is processing audio.
 
 A fresh tab at 100% uses direct audio. After boosting, **Reload with direct audio** removes processing by reloading the page. Save your position first. Hardware acceleration is enabled when available under **Settings → System**. Close all WebX windows and reopen after changing it.
+
+### Music player
+
+![Floating WebX player showing a sample track](Art/Music.png)
+
+Start a song, then click the music note beside the waveform or press **Ctrl+Shift+M**. The floating window stays connected to the playing tab when you switch tabs or minimize WebX. Click the pin to change whether it stays on top. The down arrow sends WebX to the Windows system tray. The diagonal arrow returns to the source tab. Closing the player keeps the song playing.
+
+While the player has focus, press **Space** to play or pause, **Left** or **Right** to seek, and **Up** or **Down** for volume. Playlists, time, volume and track controls depend on the site. WebX supports standard web media and recognizes players on YouTube, SoundCloud, Apple Music and Spotify. Services can still require a login or restrict playback.
+
+**Settings → System** has separate switches for showing the player on minimize and minimizing WebX to the tray. Both start off. Click the WebX tray icon to restore the window. The player never opens automatically from a private tab. Closing WebX stops playback and closes its player.
 
 ## Keyboard shortcuts
 
@@ -173,6 +185,7 @@ A fresh tab at 100% uses direct audio. After boosting, **Reload with direct audi
 | Ctrl+, / Alt+F | Open settings or the WebX menu |
 | Ctrl+Space / Shift+Esc | Open more tools or the task manager |
 | Ctrl+Shift+Y | Request playback resync |
+| Ctrl+Shift+M | Open the floating music player |
 | Ctrl+Plus / Ctrl+Minus / Ctrl+0 | Zoom in, zoom out or reset to 100% |
 | F11 / Esc | Enter or exit fullscreen |
 
@@ -216,6 +229,7 @@ For additional tests on Windows, run these commands after the build. They reuse 
 node Tests/BookmarkUI.cjs
 node Tests/ExtensionUI.cjs
 node Tests/ExtensionUpdatesUI.cjs
+node Tests/MiniMedia.cjs
 ```
 
 The sign-in tests use generated logins and a local page. Video tests close and reopen a separate test profile with a generated clip. Use `.\Tests\Audio.ps1 -MiniPlayer` for picture-in-picture. After installing the optional media tools, `.\Tests\NativeDownloads.ps1 -Media` converts a generated clip over loopback. With Node.js 24 installed, run `node Tests/Session.js` for tab restoration, `node Tests/AddressMatches.cjs` for address suggestions and `node Rules/Guard/rebuild.cjs --verify` to verify the bundled lists.

@@ -360,6 +360,9 @@ body:not(.light) #toolbar{background:#1a1e2b}
 #toolbar .btn[data-pane=hub]{background:linear-gradient(120deg,#3673d533,#9767ff2a);border:1px solid #a7b5ff22;border-radius:10px;color:var(--accent)}
 #toolbar .btn[data-pane=hub]:hover{background:#557bff44}
 #toolbar [data-pane=audio].boost{color:var(--signal)}
+#toolbar #music{color:var(--signal);background:var(--wash)}
+#toolbar #music:hover{background:var(--hover)}
+@media(max-width:760px){#toolbar:has(#music:not([hidden])) #pinned-addons button:nth-child(n+4){display:none}}
 #store-install{height:31px;padding:0 12px;margin-right:3px;font-weight:600;font-size:13px;background:var(--accent);color:var(--strip)}
 #store-install:hover{filter:brightness(1.12)}
 #pinned-addons{display:flex;align-items:center;gap:1px}

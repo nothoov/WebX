@@ -219,7 +219,7 @@ namespace WebX
         }
         bool CanSleepTab(Tab t)
         {
-            return t != null && t != active && t != sideTab && t.Core != null && !t.Audio && !t.Busy &&
+            return t != null && t != active && t != sideTab && t != musicTab && t.Core != null && !t.Audio && !t.Busy &&
                 t.Downloading == 0 && !t.Waiting && !t.Sleeping && !t.View.Visible;
         }
         async void SleepOne(Tab t)

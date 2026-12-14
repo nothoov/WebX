@@ -358,12 +358,14 @@ function audioAdjusted(){
     return +$('gain').value!==100||+$('delay').value>0||!$('eq-controls').hidden&&eqLevels().some(Boolean);
 }
 function drawAudio(box){
-    box.innerHTML=volumeBox()+equalizerBox()+audioOptions()+
+    box.innerHTML=item('Music','Music player','data-cmd="music"','Ctrl+Shift+M')+
+        item('AppWindow','Minimize WebX to tray','data-cmd="tray"')+'<hr>'+
+        volumeBox()+equalizerBox()+audioOptions()+
         (active.url?`<p>Some players limit boost. High volume can distort sound.</p>`:
         `<p>These settings apply to media you open in this tab.</p>`)+
         (active.url?`<hr><div class="line playback-heading"><b>Playback</b><button class="btn" title="Refresh video details" data-cmd="mediaInfo">${icon('RotateCw')}</button></div>
             <div class="play-info" id="play-info" role="status">Checking for video…</div>
-            ${item('AppWindow','<span id="pip-label">Open mini player</span>','id="mini-player" title="Picture in picture" hidden')}
+            ${item('AppWindow','<span id="pip-label">Picture in picture</span>','id="mini-player" title="Picture in picture" hidden')}
             ${item('AudioLines','Resync playback','data-cmd="resync"','Ctrl+Shift+Y')}
             <div id="direct-area" hidden><hr><p>Reload at 100% with EQ and delay off. You may lose your place.</p>
             <button class="secondary" id="direct-audio">Reload with direct audio</button></div>
@@ -488,7 +490,7 @@ function playbackReport({id,video,adjusted}){
     if (pane!=='audio'||active.id!==id||!$('play-info'))return;
     $('direct-area').hidden=!adjusted&&!audioAdjusted();
     $('mini-player').hidden=!video?.canPip&&!video?.pip;
-    $('pip-label').textContent=video?.pip?'Exit mini player':'Open mini player';
+    $('pip-label').textContent=video?.pip?'Exit picture in picture':'Picture in picture';
     const box=$('play-info');
     if (!video) {
         box.textContent='No video detected. Start playback and refresh to check again.';

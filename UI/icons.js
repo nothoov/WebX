@@ -1,5 +1,6 @@
 // Lucide icons, license in Notices/Lucide.txt
 const icons = {
+ "Music": '<path d="M9 17V5l12-3v13M9 9l12-3"/><ellipse cx="6" cy="17.5" rx="3" ry="2.5"/><ellipse cx="18" cy="15.5" rx="3" ry="2.5"/>',
  "Extension": '<path d="M4 8h5V6a2.5 2.5 0 0 1 5 0v2h5v4h1a2.5 2.5 0 0 1 0 5h-1v4h-6v-1a2.5 2.5 0 0 0-5 0v1H4v-5h1a2.5 2.5 0 0 0 0-5H4Z"/>',
  "LoginKey": '<circle cx="15.5" cy="8.5" r="6.5"/><path d="M10 12 2 20v2h5v-3h3v-3l2-2M17 7h.01"/>',
  "ArrowLeft": "<path d=\"m12 19-7-7 7-7\"/><path d=\"M19 12H5\"/>",

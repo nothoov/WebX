@@ -108,6 +108,8 @@ namespace WebX
                     case "delay": SetDelay(t,c.index); break;
                     case "applyAudio": ApplyAudioPreset(t,c); break;
                     case "pip": TogglePiP(t); break;
+                    case "music": OpenMusic(false); break;
+                    case "tray": MinimizeToTray(); break;
                     case "mediaFile": if(t==active && (c.field=="mp3" || c.field=="mp4"))ChooseMedia(t,t.Url,c.field=="mp3"); break;
                     case "mediaInfo": InspectPlayback(t,false); break;
                     case "resync": InspectPlayback(t,true); break;
@@ -259,6 +261,7 @@ namespace WebX
                 if (key == Keys.S && sender==chrome && active.Core!=null) cmd = "save";
                 if (key == Keys.P && sender==chrome && active.Core!=null) cmd = "print";
                 if (key == Keys.Y && e.Shift) cmd = "resync";
+                if (key == Keys.M && e.Shift) cmd = "music";
                 if (key == Keys.A && e.Shift) ui = "tabsearch";
                 if (key == Keys.Space) ui = "tools";
                 if (key == Keys.Tab || key == Keys.PageDown || key == Keys.PageUp)

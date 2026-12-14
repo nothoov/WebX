@@ -153,6 +153,7 @@ function render(next){
     else if(!initial&&((changed&&active.url&&!active.hidden)||old!==state.tabs.map(t=>t.url).join(' ')))saveSession();
     $('start').hidden=!!active.url;
     const audioButton=document.querySelector('#toolbar [data-pane=audio]');
+    $('music').hidden=!state.musicTab&&!state.musicSite&&!state.tabs.some(t=>t.audio&&t.hidden===active.hidden);
     audioButton.classList.toggle('boost',state.gain!==100 || state.eqEnabled || !!state.delayMs);
     audioButton.title='Tab volume · '+state.gain+'% · '+(state.eqEnabled?'EQ on':'EQ off')+(state.delayMs?' · '+state.delayMs+' ms':'');
     if(pane==='audio')syncAudioSite();
@@ -449,7 +450,7 @@ document.addEventListener('click',event=>{
     const d=el.dataset;
     if(d.cmd){
         if(pane==='settings' && d.cmd==='reload'){drawPane();return}
-        if(pane!=='settings'&&['full','privateWindow','window','reopen','home','tools','downloads','copyUrl','save','print','find'].includes(d.cmd)) show('');
+        if(pane!=='settings'&&['music','tray','full','privateWindow','window','reopen','home','tools','downloads','copyUrl','save','print','find'].includes(d.cmd)) show('');
         if(pane==='settings'&&d.cmd==='home')show('');
         const tab=el.closest('[data-tab]');
         send(d.cmd,tab?{id:+tab.dataset.tab}:{});

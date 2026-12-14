@@ -106,6 +106,8 @@ function drawSettings(box) {
             '<span id="wx-gpu-restart" role="status" hidden><br><strong>Close all WebX windows and reopen WebX to apply this change.</strong></span>',
             '<button class="switch" id="wx-gpu" role="switch" aria-label="Use hardware acceleration when available"></button>',
             'GPU video playback 4K performance graphics display rendering')
+            + togglePref('miniOnMinimize','Show the music player when minimized','When a regular tab is playing audio, keep its controls on screen. Open the player anytime with Ctrl+Shift+M.','media sound audio mini player songs')
+            + togglePref('minimizeToTray','Minimize WebX to the system tray','Hide this window from the taskbar when minimized. Click the WebX tray icon to bring it back. Closing the window still exits.','background taskbar music notification area')
             + row('Memory saver','Choose when to put idle background tabs to sleep.',
             `<select data-pref="memory" aria-label="Memory saver"><option value="0">Off</option><option value="1">After 5 minutes</option><option value="2">After 10 seconds</option></select>`,'performance RAM automatic sleeping')
             + row('Tabs that stay awake','WebX skips the active tab and tabs that are loading, playing audio or downloading files. Sleeping tabs may receive notifications late.',icon('Moon'),'memory saver')
@@ -117,7 +119,7 @@ function drawSettings(box) {
         files: extendedMarkup('files'),
         access: extendedMarkup('access'),
         reset: extendedMarkup('reset'),
-        about: row('WebX','Version 0.2.9 · Windows x64','<img class="wx-logo" src="mark.png" alt="">','version')
+        about: row('WebX','Version 0.2.10 · Windows x64','<img class="wx-logo" src="mark.png" alt="">','version')
             + updateMarkup()
             + togglePref('autoUpdates','Check for updates automatically','Check nothoov/WebX on GitHub once a day while WebX is open. You decide when to install.','browser upgrades')
             + row('Discord support','Get help and share feedback with the WebX community.',

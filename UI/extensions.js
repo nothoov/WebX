@@ -49,7 +49,7 @@ function refreshExtensionPins(){
 }
 
 function launchExtension(e,button){
-    const field=e.popup?'popup':e.options?'options':'';
+    const field=e.popup?'popup':e.action?'click':e.options?'options':'';
     if(!field){navigateSettings('webx://settings/extensions');return}
     const {right,bottom}=button.getBoundingClientRect();
     if(pane==='addons')show('');
@@ -64,7 +64,7 @@ function drawPinnedExtensions(){
     for(const e of pins){
         const b=document.createElement('button');
         b.className='btn';
-        b.title=e.name+(e.popup?'':e.options?' · Options':' · Manage extension');
+        b.title=e.name+(e.popup?'':e.action?' · Run on this tab':e.options?' · Options':' · Manage extension');
         b.setAttribute('aria-label',b.title);
         b.innerHTML=extensionIcon(e);
         b.onclick=()=>launchExtension(e,b);
@@ -77,7 +77,7 @@ function drawExtensionMenu(){
     const list=extensionList.filter(e=>e.enabled);
     box.innerHTML=(list.length?list.map(e=>`<div class="extension-row">
             <button class="item" data-extension-id="${esc(e.id)}">${extensionIcon(e)}<span dir="auto">${esc(e.name)}</span>
-            ${!e.popup?'<small>'+(e.options?'Options':'Manage')+'</small>':''}</button>${pinControl(e)}</div>`).join(''):
+            ${!e.popup?'<small>'+(e.action?'Run':e.options?'Options':'Manage')+'</small>':''}</button>${pinControl(e)}</div>`).join(''):
             '<p>No enabled extensions. Visit the store to add one.</p>')+
         '<hr>'+item('ExternalLink','Chrome Web Store','id="open-store"')+
         item('Settings','Manage extensions','id="manage-addons"',list.some(e=>e.reviewVersion)?'Review updates':'');

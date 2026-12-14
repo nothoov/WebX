@@ -46,6 +46,7 @@ namespace WebX
             public int Id;
             public string Url = "", Title = "New tab", Icon = "", Prev, Next;
             public bool Private, Busy, Ready, Audio, Muted;
+            public DateTime LastAudio;
             public bool Sleeping, Waiting, Deferred;
             public int Downloading;
             public string PlayerFilter;
@@ -98,13 +99,13 @@ namespace WebX
             Shown += Start;
             if (!privateWindow) Shown += (s,e) => ExternalLinks.Listen(this, url => {
                 if (!ready || finishing || IsDisposed || Disposing) return false;
-                if (WindowState == FormWindowState.Minimized)
-                    WindowState = wasMaximized ? FormWindowState.Maximized : FormWindowState.Normal;
+                RestoreFromTray();
                 Add(url, false, true);
                 Activate();
                 return true;
             });
             Resize += (s,e) => { DismissContext(); HideSuggestions(); LayoutContent(); dirty = true; };
+            Resize += WindowPlaybackChanged;
             // WinForms normally adds the stock title bar when restoring client bounds.
             // The custom title strip is already inside our saved rectangle.
             SizeChanged += (s,e) => {
@@ -137,6 +138,7 @@ namespace WebX
                 RememberWindow();
                 ready = false; updates.Stop(); sleepTimer.Stop(); };
             FormClosed += (s,e) => {
+                DisposeMusic();
                 EndRecovery(); DisposeDownloads(); StopUpdates();
                 if(storeRequest!=null)storeRequest.Cancel();
                 if(extensionCheck!=null)extensionCheck.Cancel();
@@ -298,6 +300,8 @@ namespace WebX
             Text = a.Private ? "Private browsing  –  WebX" : profileLabel + windowLabel + a.Title + "  –  WebX";
             Send(new {
                 kind = "state", active = a.Id, hasLogin=HasLogin(a), folder=FolderName(), extensionsReady, gain = a.Gain,
+                musicTab=musicTab==null || musicTab.Private!=a.Private ? 0 : musicTab.Id,
+                musicSite=MusicSite(a),
                 storeId = !a.Private && !a.Busy ? ExtensionStore.ListingId(a.Url) : null,
                 sideTab=sideTab==null?0:sideTab.Id, splitPercent, rightFocused, engineRules=GuardEngine.Info.rules,
                 eqEnabled = a.EqEnabled, bands = a.Bands, delayMs = a.DelayMs, privateWindow, options = Options(a), startup = !Environment.GetCommandLineArgs().Skip(1).Any(),
@@ -500,6 +504,7 @@ namespace WebX
         }
         void DropView(Tab t)
         {
+            if(t==musicTab)CloseMusic();
             if (t.Core != null) Forget(t);
             var view = t.View; t.View = null; t.Ready = t.Sleeping = t.Waiting = false; t.Downloading = 0;
             if (view != null) ReleaseWithVideoResume(view);

@@ -152,6 +152,69 @@ namespace WebX
             throw new Exception("Unexpected binding outside the regular profile");
         }
 
+        static ExtensionPackage ActionFixture(bool module)
+        {
+            var source=Path.Combine(Root,module?"clickModule.zip":"clickClassic.zip");
+            using(var zip=ZipFile.Open(source,ZipArchiveMode.Create))
+            {
+                FileIn(zip,"manifest.json",@"{
+                    ""manifest_version"":3,""name"":""Toolbar action"",""version"":""1.0"",""action"":{}," +
+                    (module ? "\"permissions\":[\"activeTab\",\"scripting\"]," : "") + @"
+                    ""content_scripts"":[{""matches"":[""https://target.test/*""],""js"":[""mark.js""],""run_at"":""document_end""}],
+                    ""background"":{""service_worker"":""click.js""" + (module ? ",\"type\":\"module\"" : "") + "}}");
+                FileIn(zip,"mark.js",@"chrome.runtime.onMessage.addListener((request,sender,reply)=>{
+                    if(request==='click')document.body.dataset.clicks=(+document.body.dataset.clicks||0)+1;
+                    reply(document.body.dataset.instance);
+                });");
+                FileIn(zip,"click.js",Find+@"
+                    const action=chrome.action.onClicked;
+                    const removed=tab=>chrome.tabs.sendMessage(tab.id,'click');
+                    action.addListener(removed);
+                    action.removeListener(removed);
+                    const listener=async tab=>{
+                        if(tab.url)throw Error('unexpected URL access');
+                        // WebX cannot issue a browser-native activeTab grant.
+                        if(chrome.runtime.getManifest().permissions?.includes('scripting')){
+                            const options={target:{tabId:tab.id},func:()=>true};
+                            const granted=await chrome.scripting.executeScript(options).then(()=>true,()=>false);
+                            if(granted)throw Error('unexpected script grant');
+                        }
+                        const name=await chrome.tabs.sendMessage(tab.id,'click');
+                        if(name!==await find())throw Error('wrong active tab');
+                        await chrome.action.disable(tab.id);
+                    };
+                    action.addListener(listener);
+                    action.addListener(listener);");
+            }
+            var package=ExtensionPackage.Prepare(source,true,Path.Combine(Root,"Managed"));
+            ExtensionTarget.Prepare(package);
+            if(!package.Links.action||package.Links.popup!=null)throw new Exception("Missing action metadata");
+            return package;
+        }
+
+        async Task ActionCheck(CoreWebView2 site,string id,bool enabled)
+        {
+            using(var view=await View("Browser"))
+            {
+                string result=await ExtensionTarget.Click(site,view.CoreWebView2,id);
+                if(enabled ? result!="" : !result.Contains("disabled"))throw new Exception("Action result "+result);
+                if(await site.ExecuteScriptAsync("Number(document.body.dataset.clicks)")!="1")
+                    throw new Exception("Action must run exactly once.");
+            }
+        }
+
+        async Task NavigationCheck(CoreWebView2 site,string id)
+        {
+            using(var view=await View("Browser"))
+            {
+                var click=ExtensionTarget.Click(site,view.CoreWebView2,id);
+                await Navigate(site,Url+"?other");
+                if(!(await click).Contains("page changed"))throw new Exception("Click followed a navigation.");
+                if(await site.ExecuteScriptAsync("document.body.dataset.clicks")!="null")
+                    throw new Exception("New page received a stale click.");
+            }
+        }
+
         async Task Run()
         {
             Directory.CreateDirectory(SiteFolder);
@@ -191,6 +254,25 @@ namespace WebX
                         await Check(a,id,"first");
                     }
                     await extension.RemoveAsync();
+                    var action=await browser.Profile.AddBrowserExtensionAsync(ActionFixture(module).Folder);
+                    using(var first=await View("Browser"))
+                    using(var second=await View("Browser"))
+                    {
+                        var a=first.CoreWebView2;
+                        var b=second.CoreWebView2;
+                        await Navigate(a,Url);
+                        await Navigate(b,Url);
+                        await a.ExecuteScriptAsync("document.body.dataset.instance='first'");
+                        await b.ExecuteScriptAsync("document.body.dataset.instance='second'");
+                        await ActionCheck(b,action.Id,true);
+                        await ActionCheck(b,action.Id,false);
+                        await NavigationCheck(a,action.Id);
+                        await Navigate(a,Url);
+                        await a.ExecuteScriptAsync("document.body.dataset.instance='first'");
+                        await ActionCheck(a,action.Id,true);
+                        Console.WriteLine("PASS click-only action, per-tab disable, navigation cancellation and restricted access");
+                    }
+                    await action.RemoveAsync();
                 }
             }
         }
