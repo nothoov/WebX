@@ -18,7 +18,7 @@
 
 ## Get started
 
-This source tree builds **WebX 0.2**. Check the version of your Windows ZIP before installing. Earlier releases have a different layout and fewer features.
+This source tree builds **WebX 0.2.1**. [Download the Windows x64 ZIP](https://github.com/nothoov/WebX/releases/download/v0.2.1/WebX-v0.2.1-Windows-x64.zip) or [get the source](https://github.com/nothoov/WebX/releases/download/v0.2.1/WebX-v0.2.1-Source.zip).
 
 1. Use the **Windows x64** ZIP to run WebX, or build from this source folder using the steps below.
 2. Extract the entire ZIP and keep the `Licenses` folder with `WebX.exe`.
@@ -38,12 +38,20 @@ Select **Private window** on the new tab page or press **Ctrl+Shift+N**. Look fo
 
 Open the full **Download manager** with **Ctrl+J**. The toolbar download button opens a small panel alongside the page. Use the expand button to see the queue, transfer speed and file search together.
 
-1. Under **Add links**, paste one direct HTTP or HTTPS file URL per line. You can also import a text file or use **Find on page** to select download links from the current page.
-2. Review the links and select **Queue**. WebX accepts up to 50 links at a time and 100 unfinished items per regular or private queue. It skips duplicate links.
-3. Choose **Simultaneous links** from 1 to 5. The default is 2. Press **Start all**, or start individual files. The limit applies to batch links.
-4. Pause, resume or cancel files individually or together. If a server cannot confirm a partial file is still current and support byte ranges, resuming starts that file over. **Clear finished** removes entries from the list and keeps your files.
+1. Under **Add links**, paste text containing direct HTTP or HTTPS file URLs, import a text file or use **Find on page** to choose links from the current page. WebX accepts up to 50 links at once and 100 unfinished items per queue. It skips duplicates in that queue.
+2. Choose **Check links** if you want file sizes and availability before downloading. This sends HEAD requests to the sites without browser cookies. Some servers decline checks. You can still try an **Unverified** link or select **Available only**.
+3. Give the package a name or leave it blank to group files by site. Select **Queue**, then start a file, a package or the whole queue. Search by file, package or site. **Clear finished** removes entries from the list and keeps saved files.
+4. Expand **Connection settings** to change the limits for queued links. **Files at once** accepts 1–10 and defaults to 2. **Chunks per file** accepts 1–8 and defaults to 1. Changes apply as files start. Higher limits can increase memory and network use.
 
-Queues are local to the current window. Closing that window or the last private tab ends the corresponding queue. Direct downloads use separate requests without browser cookies. Use the website’s own download button for sign-in links. The link finder reads ordinary file links on the current page. It does not capture players or streaming media.
+WebX can split a file across connections when it is at least 2 MiB and the server supports byte ranges and supplies a strong ETag. Each chunk needs at least 1 MiB. If the server changes the file or refuses a range, WebX can restart the transfer with a single connection.
+
+### What happens when you close WebX
+
+WebX encrypts unfinished regular direct links, including any URL parameters, for your Windows account. Reopen **Ctrl+J** and choose **Start** to continue in the current download folder. Links can expire. After a normal close, a matching single-connection partial file can resume if the site confirms the same version. Multi-chunk files restart after closing the app. Cancel unwanted links to remove them from the saved queue.
+
+Private queues are temporary. Closing the last private tab stops private downloads. Downloads started by a site's own button can keep going after you close the tab, but end when the window closes. **Finishing** means the browser is still confirming the result. If **Review** appears, use it to check for a browser prompt.
+
+Direct downloads use separate requests without browser cookies. Use the website’s own download button for files that require sign-in. The link finder reads ordinary file links on the current page. It does not capture players or streaming media.
 
 WebX saves batch downloads under unique names. Certain executable and shortcut file types get a `.download` suffix. Choose a folder that supports Windows Internet zone information, such as a local NTFS folder.
 
@@ -117,6 +125,14 @@ On Windows x64 with .NET Framework 4.8, open PowerShell in the extracted folder 
 ```
 
 The build script downloads the pinned WebView2 SDK, checks its SHA-256 digest, compiles WebX and tests addresses, Guard, link cleaning, default browser registration, update packages and download file names. Registration tests use a simulated registry. The output is in `dist\`. An optional [Windows build workflow](ci/build-windows.yml.example) is included as a template. To enable it in a fork, copy it to `.github/workflows/build.yml`.
+
+For additional download tests on Windows, run these commands after the build. They reuse the cached SDK, create isolated test data and serve test files on loopback.
+
+```powershell
+.\Tests\NativeDownloads.ps1
+.\Tests\ChunkedDownloads.ps1
+.\Tests\NativeDownloads.ps1 -Queue
+```
 
 ## Help and credits
 

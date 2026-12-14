@@ -14,7 +14,7 @@ function setupDownloadManager(){
             <div><span>Completed</span><b id="dl-complete"></b></div>
             <div><span>Speed</span><b id="dl-rate"></b></div>
         </div>
-        <label class="dl-search">${icon('Search')}<input type="search" id="dl-query" autocomplete="off" placeholder="Filter by file name or site" aria-label="Filter downloads"></label>
+        <label class="dl-search">${icon('Search')}<input type="search" id="dl-query" autocomplete="off" placeholder="Filter by file, package or site" aria-label="Filter downloads"></label>
         <div id="dl-no-match" hidden>No matching files</div></div>`;
     queue.append($('dl-control'),$('dl-empty'),$('dl-pending'),$('dl-finished'));
     root.append(entry,queue);
@@ -42,14 +42,15 @@ function updateManagerSummary(){
     const query=$('dl-query').value.trim().toLowerCase();
     const shown=new Set();
     for(const item of shownDownloads){
-        if(item.status==='running'){counts[0]++;speed+=Math.max(0,item.speed||0)}
+        if(['running','finalizing','review'].includes(item.status)){counts[0]++;if(item.status==='running')speed+=Math.max(0,item.speed||0)}
         else if(transferActive(item))counts[1]++;
         else if(item.status==='done')counts[2]++;
-        if(!query||(item.name+' '+item.source).toLowerCase().includes(query))shown.add(item.id);
+        if(!query||(item.name+' '+item.source+' '+(item.package||'')).toLowerCase().includes(query))shown.add(item.id);
     }
     $('dl-running').textContent=counts[0];$('dl-waiting').textContent=counts[1];
     $('dl-complete').textContent=counts[2];$('dl-rate').textContent=downloadSize(speed)+'/s';
     for(const row of $('dl-queue').querySelectorAll('article'))row.hidden=!shown.has(row.dataset.transfer);
+    for(const group of $('dl-queue').querySelectorAll('.dl-group'))group.hidden=!group.querySelector('article:not([hidden])');
     $('dl-no-match').hidden=!query||shown.size>0||!shownDownloads.length;
 }
 function bindGrabber(){
@@ -83,7 +84,7 @@ function bindGrabber(){
         try{
             const text=await list.text();
             if(!box.isConnected||request!==grabRequest)return;
-            reviewFileLinks(text.split(/\r?\n/).map(s=>s.trim()).filter(Boolean),'No direct links found. Use one URL per line.');
+            reviewFileLinks(extractLinks(text),'No direct HTTP or HTTPS links found.');
         }catch{note.textContent='This file couldn’t be read.'}
     };
 }
@@ -139,7 +140,7 @@ function reviewFileLinks(links,emptyMessage){
     };
     $('grab-exit').onclick=()=>{box.replaceChildren();note.textContent=''};
     accept.onclick=()=>{
-        const combined=new Set(target.value.split(/\r?\n/).map(s=>s.trim()).filter(Boolean));
+        const combined=new Set(extractLinks(target.value));
         for(const c of selected())combined.add(rows[+c.value].url);
         const result=[...combined].join('\n');
         if(combined.size>50||result.length>Math.min(65536,target.maxLength>0?target.maxLength:65536)){
@@ -151,7 +152,76 @@ function reviewFileLinks(links,emptyMessage){
         target.focus();
     };
 }
+let linkReviewId=0;
+function stopLinkReview(){
+    const box=$('dl-results');
+    if(!box||box.hidden)return;
+    send('stopChecks',{index:linkReviewId++});
+    box.hidden=true;
+    box.replaceChildren();
+    $('dl-links').hidden=false;
+    $('dl-grabber').hidden=false;
+    $('dl-check').textContent='Check links';
+    $('dl-check').title='Ask each site for file information without browser cookies';
+}
+function selectedLinks(){
+    return [...$('dl-results').querySelectorAll('input:checked')].map(c=>c.value);
+}
+function updateLinkSelection(){
+    const box=$('dl-results'),inputs=[...box.querySelectorAll('input')];
+    const count=inputs.filter(c=>c.checked).length;
+    const checking=inputs.filter(c=>c.dataset.state==='checking').length;
+    const known=inputs.filter(c=>c.checked&&+c.dataset.size>=0);
+    const total=known.reduce((sum,c)=>sum+Number(c.dataset.size),0);
+    const ready=inputs.filter(c=>c.dataset.state==='available').length;
+    $('dl-review').textContent=(checking?checking+' checking · ':'')+ready+' available · '+count+' selected'+
+        (known.length?' · '+downloadSize(total)+(known.length<count?'+':''):'');
+    $('dl-enqueue').textContent=count?'Queue '+count+(count===1?' link':' links'):'Add to queue';
+    $('dl-enqueue').disabled=!count||!!checking;
+    $('dl-ready').disabled=!!checking||!ready;
+    $('dl-choose').textContent=count===inputs.length?'Select none':'Select all';
+}
+function checkLinks(links){
+    const box=$('dl-results');
+    if(!box.hidden){stopLinkReview();reviewDownloadLinks();$('dl-links').focus();return}
+    if($('dl-check').disabled)return;
+    const index=++linkReviewId;
+    $('dl-links').hidden=true;
+    $('dl-grabber').hidden=true;
+    $('dl-check').textContent='Edit links';
+    $('dl-check').title='Stop checking and edit links';
+    box.hidden=false;
+    box.innerHTML=`<div class="grab-head"><button id="dl-ready">Available only</button><button id="dl-choose"></button></div>
+        <div class="dl-checklist">${links.map(link=>{
+            const url=new URL(link);
+            let name=url.pathname.split('/').pop()||url.host;
+            try{name=decodeURIComponent(name)}catch{}
+            return `<label title="${esc(link)}"><input type="checkbox" value="${esc(link)}" data-state="checking" checked>
+                <span><bdi class="ell">${esc(name)}</bdi><small class="ell" dir="ltr">${esc(url.host)}</small></span><em>Checking…</em></label>`;
+        }).join('')}</div>`;
+    box.onchange=updateLinkSelection;
+    const inputs=[...box.querySelectorAll('input')];
+    $('dl-ready').onclick=()=>{inputs.forEach(c=>c.checked=c.dataset.state==='available');updateLinkSelection()};
+    $('dl-choose').onclick=()=>{
+        const value=!inputs.every(c=>c.checked);
+        inputs.forEach(c=>c.checked=value);updateLinkSelection();
+    };
+    updateLinkSelection();
+    send('checkLinks',{index,id:active.id,links});
+}
 window.chrome.webview.addEventListener('message',({data:m})=>{
+    if(m.kind==='linkResult'&&m.id===active.id&&m.index===linkReviewId){
+        const c=$('dl-results')?.querySelectorAll('input')[m.pos];
+        if(!c)return;
+        const {state,size}=m.result;
+        const labels={available:'Available',missing:'Missing',page:'Web page',skipped:'Skipped',unknown:'Unverified'};
+        c.dataset.state=state;
+        c.dataset.size=size;
+        c.parentElement.querySelector('em').textContent=state==='available'&&size>=0?downloadSize(size):labels[state];
+        if(state==='missing'||state==='page'||state==='skipped')c.checked=false;
+        updateLinkSelection();
+        return;
+    }
     if(m.kind!=='fileLinks'||m.id!==active.id||m.index!==grabRequest||!$('grab-page'))return;
     $('grab-page').disabled=false;
     reviewFileLinks(m.links,m.links?'No direct file links on this page.':'Couldn’t read this page. Paste direct links below.');

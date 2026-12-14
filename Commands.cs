@@ -18,6 +18,7 @@ namespace WebX
             public bool manager {get;set;}
             public string[] links {get;set;}
             public string field {get;set;}
+            public string package {get;set;}
             public string selection {get;set;}
             public string value {get;set;}
             public bool undo {get;set;}
@@ -59,7 +60,7 @@ namespace WebX
                 var core = t.Core;
                 switch (c.cmd)
                 {
-                    case "prefs": SetPreferences(c.prefs); ConfigureRecovery(); break;
+                    case "prefs": SetPreferences(c.prefs); ConfigureRecovery(); RestoreDownloadQueue(); break;
                     case "recovery": RecoveryCommand(c.field); break;
                     case "permissions": await ManagePermissions(t,c); break;
                     case "webxUpdate": WebXUpdate(c.field); break;
@@ -178,7 +179,9 @@ namespace WebX
                         finally { if (temporary != null) temporary.Dispose(); }
                         break;
                     case "downloads": Shell("downloads"); break;
-                    case "download": DownloadCommand(c.field,c.value); break;
+                    case "download": if(t==active)DownloadCommand(c.field,c.value,c.package,c.index); break;
+                    case "checkLinks": if(t==active)await CheckDownloadLinks(t,c); break;
+                    case "stopChecks": CancelLinkChecks(c.index); break;
                     case "fileLinks": await FindFileLinks(t,c.index); break;
                     case "folder":
                         var folder = FolderName();

@@ -191,6 +191,8 @@ document.addEventListener('pointerdown',e=>{
     if(!e.target.closest('#panel,header [data-pane],#brand,#protocol'))closeTransient();
 },true);
 function show(name,switching=false){
+    if(pane==='downloads')stopLinkReview();
+    if(name==='settings'){$('url').blur();editing=false}
     dismissContext();
     if(document.body.classList.contains('downloads-wide'))setDownloadManager(false);
     if(name==='settings'&&active.url){
@@ -456,6 +458,7 @@ window.chrome.webview.addEventListener('message',({data:m})=>{
             if(pane==='history')drawPane();localStorage.removeItem('session');toast('History cleared');break;
         case 'permissions':permissionReport(m);break;
         case 'transfers':receiveDownloads(m);updateManagerSummary();break;
+        case 'linksQueued':linksQueued(m);break;
     }
 });
 clock();setInterval(clock,10000);

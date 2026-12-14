@@ -16,6 +16,17 @@
 #grab-files span{display:grid;min-width:0;font-size:13px}
 #grab-files small{margin-top:2px;color:var(--mute);font-size:11px}
 #grab-accept{width:100%;margin-top:7px}
+#dl-results{margin-bottom:8px}
+#dl-results .grab-head{justify-content:space-between}
+.dl-checklist{max-height:clamp(125px,23vh,250px);overflow-y:auto;overscroll-behavior:contain;border:1px solid var(--line);border-radius:10px;background:var(--inset)}
+#content .dl-checklist label{display:flex;align-items:center;gap:7px;margin:0;padding:7px;cursor:pointer;border-bottom:1px solid var(--line)}
+#content .dl-checklist label:last-child{border:0}
+#content .dl-checklist label:hover{background:var(--hover)}
+.dl-checklist span{display:grid;min-width:0;flex:1;font-size:12px;color:var(--ink)}
+.dl-checklist small{color:var(--mute);margin-top:2px;font-size:11px}
+.dl-checklist em{font-size:11px;font-style:normal}
+.dl-checklist input[data-state=available]~em{color:var(--signal)}
+.dl-checklist input[data-state=missing]~em{color:var(--ink)}
 #downloads-view #dl-expand{width:38px}
 body.downloads-wide #toast{top:auto;right:22px;bottom:20px}
 #downloads-view #grab-files label{display:flex;margin:0}
@@ -36,12 +47,14 @@ body.downloads-wide #downloads-view{display:grid;grid-template-columns:minmax(28
 body.downloads-wide #dl-entry,body.downloads-wide #dl-queue{
     min-width:0;padding:clamp(14px,1.6vw,22px);border:1px solid var(--line);border-radius:18px;background:var(--panel-bg)
 }
-body.downloads-wide #dl-entry{position:sticky;top:0;max-height:calc(100vh - 270px);overflow-y:auto;scrollbar-width:thin}
+body.downloads-wide #dl-entry{position:sticky;top:0;max-height:calc(100vh - 218px);overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
 body.downloads-wide #dl-overview{display:block}
 body.downloads-wide #dl-batch{margin-top:16px;border-top:1px solid var(--line);padding-top:10px}
 body.downloads-wide #dl-batch summary{font-size:15px}
-body.downloads-wide #dl-links{min-height:120px}
-body.downloads-wide #dl-limit-row{padding:12px 0 2px;margin-top:10px;border-top:1px solid var(--line)}
+body.downloads-wide #dl-links{min-height:88px}
+body.downloads-wide #dl-limit-row{padding:9px 0 0;margin-top:12px;border-top:1px solid var(--line)}
+body.downloads-wide .dl-group-head{padding-inline:8px}
+body.downloads-wide .dl-toggle bdi{font-size:14px}
 body.downloads-wide #dl-queue .dl-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) minmax(100px,1.3fr);gap:8px}
 body.downloads-wide #dl-queue .dl-metrics>div{display:flex;flex-direction:column;gap:5px;min-width:0;padding:5px clamp(6px,1.2vw,19px);border-left:1px solid var(--line)}
 body.downloads-wide #dl-queue .dl-metrics>div:first-child{padding-left:3px;border:0}

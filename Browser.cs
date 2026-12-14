@@ -119,7 +119,7 @@ namespace WebX
                     if(e.CloseReason==CloseReason.UserClosing && !ConfirmDownloadExit(false)){
                         e.Cancel=true;return;
                     }
-                    var cleanup = ForgetAllAsync();
+                    var cleanup = Task.WhenAll(ForgetAllAsync(),PauseDownloadQueueAsync());
                     if(!cleanup.IsCompleted){
                         finishing = true; e.Cancel = true;
                         await cleanup; Later(Close); return;
@@ -376,6 +376,7 @@ namespace WebX
         void SelectTab(Tab t)
         {
             if (t == null || !tabs.Contains(t)) return;
+            if(active!=t)CancelLinkChecks();
             DismissContext();
             HideSuggestions();
             if (full && t != active) Fullscreen();
@@ -417,7 +418,7 @@ namespace WebX
         {
             if (t.Core != null) Forget(t);
             var view = t.View; t.View = null; t.Ready = t.Sleeping = t.Waiting = false; t.Downloading = 0;
-            if (view != null) { Controls.Remove(view); view.Dispose(); }
+            if (view != null) ReleasePage(view);
         }
         void ToHome(bool back)
         {

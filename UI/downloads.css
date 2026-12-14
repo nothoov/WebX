@@ -45,19 +45,32 @@ body.large #downloads-view{font-size:15px}
 body.large #downloads-view :is(.dl-actions button,.dl-info){font-size:13px}
 
 #dl-batch{margin:10px 0 2px}
-#dl-batch summary,#dl-limit-row{display:flex;align-items:center;gap:9px;padding:8px}
-#dl-batch summary{cursor:pointer;list-style:none;font-weight:550;border-radius:8px}
-#dl-batch summary:hover{background:var(--hover)}
-#dl-batch summary svg{width:17px;height:17px;color:var(--accent)}
-#dl-batch summary svg:last-child{margin-left:auto}
-#dl-batch[open] summary svg:last-child{transform:rotate(180deg)}
+#downloads-view summary{display:flex;align-items:center;gap:9px;padding:8px;cursor:pointer;list-style:none;font-weight:550;border-radius:8px}
+#downloads-view summary:hover{background:var(--hover)}
+#downloads-view summary svg{width:17px;height:17px;color:var(--accent)}
+#downloads-view summary svg:last-child{margin-left:auto}
+#downloads-view details[open] summary svg:last-child{transform:rotate(180deg)}
 #dl-links{display:block;width:100%;user-select:text;background:var(--inset);color:var(--ink);font:13px/1.5 "Segoe UI",sans-serif;padding:10px;resize:vertical;min-height:72px;max-height:36vh;border-radius:10px;border:1px solid var(--line);margin:5px 0}
 #dl-links:focus{outline:2px solid var(--accent);outline-offset:-1px}
 #dl-review{margin:6px 4px 9px;color:var(--mute);font-size:12px;line-height:1.4}
-#downloads-view #dl-enqueue{padding:8px}
-#downloads-view #dl-limit-row{justify-content:space-between;padding-block:5px 9px}
-#downloads-view #dl-limit-row label{color:var(--ink);margin:0}
-#downloads-view #dl-limit{width:66px;padding:5px 8px;font-size:13px}
+#content #dl-package{font-size:12px;background:var(--inset);padding:9px}
+.dl-add,.dl-step,#dl-limit-row [data-option],.dl-group-head{display:flex;gap:6px;align-items:center}
+.dl-add button{min-height:34px;font-size:12px;font-weight:550}
+#downloads-view #dl-check{flex:1;color:var(--accent);background:var(--wash)}
+#downloads-view #dl-enqueue{flex:1.3;padding:8px 2px;margin:0}
+#dl-limit-row{padding:2px 0 6px}
+#dl-limit-row [data-option]{justify-content:space-between;padding:5px 6px;font-size:13px}
+.dl-step{border:1px solid var(--line);border-radius:9px;background:var(--inset)}
+.dl-step button{width:29px;height:29px;color:var(--accent)}
+.dl-step output{font-size:14px;font-weight:600;min-width:20px;text-align:center}
+.dl-group-head{padding:4px 6px;margin-top:8px;border-radius:9px;background:var(--wash)}
+.dl-group-head button{padding:5px;font-weight:550;font-size:12px;color:var(--accent)}
+.dl-group-head .dl-toggle{flex:1;justify-content:flex-start;gap:7px;min-width:0;color:var(--ink)}
+.dl-toggle bdi{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
+.dl-toggle small{color:var(--mute);white-space:nowrap;font-size:12px;font-weight:400}
+.dl-toggle svg{flex:none;color:var(--accent)}
+.dl-toggle[aria-expanded=false] svg{transform:rotate(-90deg)}
+#downloads-view [data-download=review]{color:var(--accent);padding-inline:7px}
 #dl-control{padding:7px 0 2px;border-top:1px solid var(--line)}
 .dl-bulk{display:flex;align-items:stretch;gap:5px}
 #downloads-view .dl-bulk button{flex:1 1 auto;padding:8px 4px;border-radius:8px;background:var(--hover);font-size:12px;font-weight:550}

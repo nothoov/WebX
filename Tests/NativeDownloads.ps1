@@ -1,0 +1,42 @@
+# Opt in on Windows after build.ps1 has populated its cache. No SDK download.
+# .\Tests\NativeDownloads.ps1 [-CacheDir <build.ps1 cache>]
+param([string]$CacheDir = "$PSScriptRoot\..\.build", [switch]$Chunked, [switch]$Queue)
+$ErrorActionPreference = 'Stop'
+$suite = if ($Chunked) { 'ChunkedDownloads' } elseif ($Queue) { 'DownloadQueueTests' } else { 'NativeDownloads' }
+$root = (Get-Item -LiteralPath "$PSScriptRoot\..").FullName
+$cache = (Get-Item -LiteralPath $CacheDir).FullName
+$build = Get-Content -LiteralPath "$root\build.ps1" -Raw
+$version = [regex]::Match($build, '(?m)^\$version = ''([0-9.]+)''').Groups[1].Value
+$hash = [regex]::Match($build, '(?m)^\$sha = ''([0-9a-fA-F]{64})''').Groups[1].Value
+$zip = Join-Path $cache "webview-$version.zip"
+if (!(Test-Path -LiteralPath $zip) -or (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $hash) {
+    throw 'Run build.ps1 first to cache the pinned WebView2 SDK.'
+}
+
+$name = 'native-' + [Guid]::NewGuid().ToString('N')
+$scratch = (New-Item -ItemType Directory -Path (Join-Path $cache $name)).FullName
+Push-Location -LiteralPath $root
+try {
+    Expand-Archive -LiteralPath $zip -DestinationPath "$scratch\sdk"
+    Copy-Item -LiteralPath "$scratch\sdk\runtimes\win-x64\native\WebView2Loader.dll" -Destination $scratch
+    $argsList = @('/nologo','/platform:x64','/codepage:65001','/main:WebX.Browser',"/out:$scratch\$suite.exe",
+        '/r:System.Web.Extensions.dll','/r:System.Net.Http.dll','/r:System.Security.dll',
+        '/r:System.IO.Compression.dll','/r:System.IO.Compression.FileSystem.dll',
+        '/resource:Art\WebX.ico,icon','/resource:Rules\normal.txt.gz,rules','/resource:Audio.js,booster','/resource:Playback.js,playback')
+    foreach ($dll in 'Microsoft.Web.WebView2.Core','Microsoft.Web.WebView2.WinForms') {
+        Copy-Item -LiteralPath "$scratch\sdk\lib\net462\$dll.dll" -Destination $scratch
+        $argsList += "/r:$scratch\$dll.dll"
+    }
+    & "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe" @argsList '*.cs' "Tests\$suite.cs"
+    if ($LASTEXITCODE) { throw "$suite compilation failed." }
+    & "$scratch\$suite.exe"
+    if ($LASTEXITCODE) { throw "$suite failed." }
+} finally {
+    Pop-Location
+    # WebView2 can hold profile files briefly after the test process exits.
+    if ((Split-Path -Parent $scratch) -ne $cache -or (Split-Path -Leaf $scratch) -ne $name) { throw 'Unexpected test directory.' }
+    for ($attempt=0; $attempt -lt 20; $attempt++) {
+        try { Remove-Item -LiteralPath $scratch -Recurse -Force; break }
+        catch { if ($attempt -eq 19) { throw }; Start-Sleep -Milliseconds 200 }
+    }
+}

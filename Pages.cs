@@ -76,7 +76,12 @@ namespace WebX
             core.ContextMenuRequested += (s,e) => DismissContext();
             view.ZoomFactorChanged += (s,e) => dirty = true;
             core.NavigationStarting += (s,e) => {
-                if (t.View != view || !Address.IsWeb(e.Uri))
+                if (t.View != view)
+                {
+                    e.Cancel=e.Uri!="about:blank" || !blankingDownloadViews.Remove(view);
+                    return;
+                }
+                if (!Address.IsWeb(e.Uri))
                 {
                     e.Cancel = true;
                     if (t == active) Notify("Only HTTP and HTTPS addresses can open here");
@@ -130,6 +135,7 @@ namespace WebX
             core.IsMutedChanged += (s,e) => { if (t.View == view) t.Muted = core.IsMuted; dirty = true; };
             core.NewWindowRequested += (s,e) => {
                 e.Handled = true;
+                if (t.View != view) return;
                 string link = e.Uri;
                 if (e.IsUserInitiated && Address.IsWeb(link))
                 {
@@ -140,6 +146,11 @@ namespace WebX
             };
             core.WindowCloseRequested += (s,e) => Later(() => { if (view == t.View) Remove(t); });
             core.LaunchingExternalUriScheme += (s,e) => e.Cancel = true;
+            core.PermissionRequested += (s,e) => {
+                if (t.View==view) return;
+                e.SavesInProfile=false;
+                e.State=CoreWebView2PermissionState.Deny;
+            };
             core.DownloadStarting += (s,e) => {
                 if (t.View != view) { e.Cancel = true; return; }
                 AskDownload(e, () => TrackDownload(t,view,e));

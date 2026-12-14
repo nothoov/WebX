@@ -2,7 +2,7 @@
 
 // Only the current tab's privacy context is kept here. Never persist file
 // names, paths, URLs or progress in browser storage.
-let shownDownloads=[],downloadLimit=2;
+let shownDownloads=[],downloadLimit=2,downloadChunks=1;
 function syncDownloads(){
     shownDownloads=[];
     downloadBadge(0);
@@ -17,17 +17,30 @@ function downloadBadge(count){
     button.setAttribute('aria-label',button.title);
 }
 function transferActive(file){
-    return ['queued','waiting','running','paused','retry'].includes(file.status);
+    return ['queued','waiting','running','paused','retry','finalizing','review'].includes(file.status);
 }
-function receiveDownloads({tab,privateTab,items,limit}){
+function receiveDownloads({tab,privateTab,items,limit,chunkLimit}){
     if(tab!==active.id||!!active.hidden!==privateTab)return;
     shownDownloads=items;
     downloadLimit=limit||2;
+    downloadChunks=chunkLimit||1;
     downloadBadge(items.filter(transferActive).length);
     if(pane==='downloads')refreshDownloads();
 }
+function extractLinks(text){
+    const lines=[];
+    for(const line of text.split(/\r?\n/).map(s=>s.trim()).filter(Boolean)){
+        if(/^https?:\/\/\S+$/i.test(line))lines.push(line);
+        else{
+            const matches=line.match(/https?:\/\/[^\s"'<>]+/gi);
+            if(matches)for(const link of matches)lines.push(link.replace(/[.,;]+$/,''));
+            else lines.push(line);
+        }
+    }
+    return lines;
+}
 function reviewDownloadLinks(){
-    const lines=$('dl-links').value.split(/\r?\n/).map(v=>v.trim()).filter(Boolean);
+    const lines=extractLinks($('dl-links').value);
     const links=new Set();
     let duplicates=0,invalid=0;
     for(const line of lines){
@@ -46,24 +59,41 @@ function reviewDownloadLinks(){
     if(invalid)issues.push(invalid+' invalid');
     const large=links.size>50||text.length>65536;
     if(large)issues.push('Use up to 50 links and 64 KB');
-    $('dl-review').textContent=lines.length?[links.size+' valid',...issues].join(' · '):'One direct HTTP or HTTPS file link per line.';
+    $('dl-review').textContent=lines.length?[links.size+' valid',...issues].join(' · '):'Up to 50 direct links at a time.';
+    $('dl-check').disabled=large||!links.size;
     $('dl-enqueue').disabled=large||!links.size;
     $('dl-enqueue').textContent=links.size?'Queue '+links.size+(links.size===1?' link':' links'):'Add to queue';
     return text;
 }
+let batchRequest=0;
+function linksQueued(message){
+    // Keep the draft if a folder prompt was canceled or the queue is full.
+    if(message.id!==active.id||message.index!==batchRequest||!$('dl-enqueue'))return;
+    stopLinkReview();
+    $('dl-package').value='';
+    $('dl-batch').open=false;
+    $('dl-links').value='';
+    reviewDownloadLinks();
+}
 function bindBatchDownloads(){
+    ++batchRequest;
     window.bindGrabber?.();
-    $('dl-links').addEventListener('input',reviewDownloadLinks);
+    $('dl-links').addEventListener('input',()=>{++batchRequest;stopLinkReview();reviewDownloadLinks()});
+    $('dl-check').onclick=()=>checkLinks(reviewDownloadLinks().split('\n'));
     reviewDownloadLinks();
     $('dl-enqueue').onclick=()=>{
-        const value=reviewDownloadLinks();
         if($('dl-enqueue').disabled)return;
-        send('download',{field:'enqueue',value});
-        $('dl-batch').open=false;
-        $('dl-links').value='';
-        reviewDownloadLinks();
+        const value=$('dl-results').hidden?reviewDownloadLinks():selectedLinks().join('\n');
+        if(!value||$('dl-enqueue').disabled)return;
+        send('download',{id:active.id,index:++batchRequest,field:'enqueue',value,package:$('dl-package').value.trim()});
     };
-    $('dl-limit').onchange=e=>send('download',{field:'limit',value:e.target.value});
+    $('dl-limit-row').onclick=e=>{
+        const step=e.target.closest('[data-step]');
+        if(!step)return;
+        const field=step.closest('[data-option]').dataset.option;
+        const value=Number($('dl-'+field).value)+Number(step.dataset.step);
+        send('download',{id:active.id,field,value:String(value)});
+    };
     $('dl-start').onclick=()=>send('download',{field:'startAll'});
     $('dl-pause').onclick=()=>send('download',{field:'pauseAll'});
     $('dl-cancel').onclick=()=>$('dl-confirm').hidden=false;
@@ -83,6 +113,13 @@ function remainingTime(seconds){
     if(seconds>=86400)return Math.ceil(seconds/86400)+'d left';
     return Math.floor(seconds/3600)+'h '+Math.floor(seconds%3600/60)+'m left';
 }
+function connectionOption(field,label){
+    return `<div data-option="${field}"><span>${label}</span><div class="dl-step">
+        <button data-step="-1" aria-label="Decrease ${label}">${icon('Minus')}</button>
+        <output id="dl-${field}" aria-label="${label}"></output>
+        <button data-step="1" aria-label="Increase ${label}">${icon('Plus')}</button>
+    </div></div>`;
+}
 function drawDownloads(box){
     box.innerHTML=`<div id="downloads-view">
         <div class="dl-toolbar">
@@ -92,13 +129,22 @@ function drawDownloads(box){
         ${active.hidden?'<p class="dl-private">Closing the last private tab stops queued transfers and clears this private list. Saved files stay on disk.</p>':''}
         <details id="dl-batch"><summary>${icon('Plus')}Add links${icon('ChevronDown')}</summary>
             <div id="dl-grabber"></div>
-            <textarea id="dl-links" rows="4" spellcheck="false" autocomplete="off" maxlength="65536" aria-label="Direct download links" placeholder="Paste direct file links here"></textarea>
+            <textarea id="dl-links" rows="3" spellcheck="false" autocomplete="off" maxlength="65536" aria-label="Direct download links" placeholder="Paste links or text containing links"></textarea>
             <div id="dl-review" role="status"></div>
-            <button id="dl-enqueue" class="primary" disabled>Add to queue</button>
-            <p>Only start links you trust. Queued links wait for Start and use no browser cookies.</p>
+            <div id="dl-results" hidden></div>
+            <input class="field" type="text" id="dl-package" placeholder="Package name · group by site if blank" aria-label="Package name" maxlength="80" autocomplete="off">
+            <div class="dl-add">
+                <button id="dl-check" title="Ask each site for file information without browser cookies" disabled>Check links</button>
+                <button id="dl-enqueue" class="primary" disabled>Add to queue</button>
+            </div>
+            <p>Checks contact each site without cookies. ${active.hidden?'Private links stay in this window.':'Unfinished links are saved on this PC.'} Downloads wait for Start.</p>
         </details>
-        <div id="dl-limit-row"><label for="dl-limit">Simultaneous links</label>
-            <select id="dl-limit">${[1,2,3,4,5].map(n=>`<option>${n}</option>`).join('')}</select></div>
+        <details id="dl-limit-row">
+            <summary>${icon('SlidersHorizontal')}Connection settings${icon('ChevronDown')}</summary>
+            ${connectionOption('limit','Files at once')}
+            ${connectionOption('chunks','Chunks per file')}
+            <p>Limits apply as queued files start. Large files can use multiple connections on supported sites.</p>
+        </details>
         <div id="dl-control" hidden>
             <div class="dl-bulk"><button id="dl-start">Start all</button><button id="dl-pause">Pause all</button><button id="dl-cancel">Cancel all</button></div>
             <div id="dl-confirm" hidden>Cancel all unfinished downloads?<div class="dl-bulk"><button id="dl-keep">Keep</button><button id="dl-stop">Cancel downloads</button></div></div>
@@ -112,8 +158,13 @@ function drawDownloads(box){
     bindBatchDownloads();
     $('dl-settings').onclick=()=>navigateSettings('webx://settings/downloads');
     $('downloads-view').onclick=e=>{
+        const pack=e.target.closest('[data-package-action]');
+        if(pack){
+            send('download',{id:active.id,field:pack.dataset.packageAction,value:pack.closest('.dl-group').dataset.group});
+            return;
+        }
         const btn=e.target.closest('[data-download]');
-        if(btn)send('download',{field:btn.dataset.download,value:btn.closest('[data-transfer]').dataset.transfer});
+        if(btn)send('download',{id:active.id,field:btn.dataset.download,value:btn.closest('[data-transfer]').dataset.transfer});
     };
     refreshDownloads();
     send('download',{field:'list'});
@@ -124,7 +175,8 @@ function updateDownloadRow(row,file){
     const button=(action,label,symbol)=>`<button data-download="${action}" title="${label}" aria-label="${label}">${symbol||label}</button>`;
     if(row.dataset.status!==status){
         row.dataset.status=status;
-        const primary=running||status==='waiting'?button('pause','Pause'):pending?button('resume',status==='retry'?'Retry':status==='queued'?'Start':'Resume'):
+        const primary=status==='finalizing'?'':status==='review'?button('review','Review'):
+            running||status==='waiting'?button('pause','Pause'):pending?button('resume',status==='retry'?'Retry':status==='queued'?'Start':'Resume'):
             status==='done'?button('reveal','Show in folder',icon('FolderOpen')):'';
         const secondary=pending?button('cancel','Cancel download',icon('X')):button('remove','Remove from list',icon('X'));
         const glyph=running?'FileDown':status==='done'?'CircleCheck':status==='failed'||status==='retry'?'CircleAlert':'FileText';
@@ -155,7 +207,10 @@ function updateDownloadRow(row,file){
             bar?.removeAttribute('value');
             metrics.push(downloadSize(bytes));
         }
-        if(running){
+        if(status==='review')metrics.unshift('Check browser downloads for a prompt');
+        else if(status==='finalizing'||(running&&total>0&&bytes>=total))metrics.unshift('Finishing…');
+        else if(running){
+            if(file.chunks>1)metrics.push(file.chunks+' chunks');
             if(speed>0){
                 metrics.push(downloadSize(speed)+'/s');
                 if(total>bytes)metrics.push(remainingTime((total-bytes)/speed));
@@ -163,15 +218,24 @@ function updateDownloadRow(row,file){
         }else metrics.unshift(status==='paused'?'Paused':detail);
     }else if(status==='done')metrics.push('Completed',downloadSize(bytes));
     else metrics.push(status==='canceled'?'Canceled':detail);
+    if((status==='queued'||status==='waiting')&&bytes>0){
+        metrics.push(downloadSize(bytes)+' saved');
+        if(total>0)row.querySelector('progress').value=Math.min(100,bytes/total*100);
+    }
     row.querySelector('.dl-info').textContent=metrics.join(' · ');
 }
 function refreshDownloads(){
     if(!$('downloads-view'))return;
     const pending=shownDownloads.filter(transferActive),finished=shownDownloads.filter(f=>!transferActive(f));
-    const running=pending.filter(f=>f.status==='running').length;
+    const running=pending.filter(f=>['running','finalizing','review'].includes(f.status)).length;
     $('dl-control').hidden=!pending.length;
     if(!pending.length)$('dl-confirm').hidden=true;
-    $('dl-limit').value=String(downloadLimit);
+    for(const [field,value,max] of [['limit',downloadLimit,10],['chunks',downloadChunks,8]]){
+        const el=$('dl-'+field);
+        if(el.value!==String(value))el.value=value;
+        el.previousElementSibling.disabled=value<=1;
+        el.nextElementSibling.disabled=value>=max;
+    }
     $('dl-status').textContent='Queue · '+running+' active · '+(pending.length-running)+' pending';
     $('dl-start').disabled=!pending.some(f=>['queued','paused','retry'].includes(f.status));
     $('dl-start').textContent=pending.some(f=>f.status==='queued')?'Start all':'Resume all';
@@ -180,15 +244,53 @@ function refreshDownloads(){
     for(const [id,files] of [['dl-pending',pending],['dl-finished',finished]]){
         const section=$(id),list=section.lastElementChild;
         section.hidden=!files.length;
-        // Keep focus on the original action while only byte counts change.
-        const rows=new Map([...list.children].map(row=>[row.dataset.transfer,row]));
-        files.forEach((file,index)=>{
-            const row=rows.get(file.id)||document.createElement('article');
-            row.dataset.transfer=file.id;
-            updateDownloadRow(row,file);
-            if(list.children[index]!==row)list.insertBefore(row,list.children[index]||null);
-            rows.delete(file.id);
+        const groups=new Map(), existing=new Map([...list.children].map(el=>[el.dataset.group,el]));
+        for(const file of files){
+            const name=file.package||'';
+            if(!groups.has(name))groups.set(name,[]);
+            groups.get(name).push(file);
+        }
+        let position=0;
+        groups.forEach((items,name)=>{
+            let group=existing.get(name);
+            if(!group){
+                group=document.createElement('div');
+                group.dataset.group=name;
+                group.className=name?'dl-group':'dl-single';
+                if(name){
+                    group.innerHTML=`<div class="dl-group-head">
+                        <button class="dl-toggle" aria-expanded="true">${icon('ChevronDown')}<bdi></bdi><small></small></button>
+                        ${id==='dl-pending'?'<button data-package-action="startPackage">Start</button><button data-package-action="pausePackage">Pause</button>':''}
+                    </div>`;
+                    const toggle=group.querySelector('.dl-toggle');
+                    toggle.querySelector('bdi').textContent=name;
+                    toggle.title=name;
+                    toggle.onclick=()=>{group.lastElementChild.hidden=!group.lastElementChild.hidden;toggle.setAttribute('aria-expanded',String(!group.lastElementChild.hidden))};
+                }
+                group.append(document.createElement('div'));
+            }
+            if(name){
+                group.querySelector('small').textContent=items.length+(items.length===1?' file':' files');
+                if(id==='dl-pending'){
+                    group.querySelector('[data-package-action=startPackage]').hidden=!items.some(f=>['queued','paused','retry'].includes(f.status));
+                    group.querySelector('[data-package-action=pausePackage]').hidden=!items.some(f=>['running','waiting'].includes(f.status));
+                }
+            }
+            if(list.children[position]!==group)list.insertBefore(group,list.children[position]||null);
+            position++;
+            existing.delete(name);
+            // Keep focus and collapsed packages stable as progress ticks.
+            const body=group.lastElementChild;
+            const rows=new Map([...body.children].map(row=>[row.dataset.transfer,row]));
+            items.forEach((file,index)=>{
+                const row=rows.get(file.id)||document.createElement('article');
+                row.dataset.transfer=file.id;
+                updateDownloadRow(row,file);
+                if(body.children[index]!==row)body.insertBefore(row,body.children[index]||null);
+                rows.delete(file.id);
+            });
+            rows.forEach(row=>row.remove());
         });
-        rows.forEach(row=>row.remove());
+        existing.forEach(group=>group.remove());
     }
 }
