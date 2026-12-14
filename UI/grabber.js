@@ -58,7 +58,7 @@ function bindGrabber(){
     if(!box||!field)return;
     ++grabRequest;
     box.innerHTML=`<div class="grab-tools">
-        <button type="button" id="grab-page" title="Find direct file links on this page" ${active.url?'':'disabled'}>${icon('Link')}Find on page</button>
+        <button type="button" id="grab-page" title="Find file links and GoFile shares on this page" ${active.url?'':'disabled'}>${icon('Link')}Find on page</button>
         <button type="button" id="grab-import">${icon('FolderOpen')}Import list</button>
         <input type="file" accept=".txt,.urls,text/plain" hidden id="grab-file">
         </div><div id="grab-review"></div><div class="grab-note" id="grab-note" role="status"></div>`;
@@ -96,9 +96,7 @@ function reviewFileLinks(links,emptyMessage){
     for(const link of links||[]){
         if(typeof link!=='string'||link.length>4096||/[\x00-\x20\x7f]/.test(link))continue;
         try{
-            const url=new URL(link);
-            if(!/^https?:$/.test(url.protocol)||url.username||url.password)continue;
-            url.hash='';
+            const url=new URL(normalizeDownloadLink(link));
             if(seen.has(url.href))continue;
             seen.add(url.href);
             let name=url.pathname.split('/').pop()||url.hostname;
@@ -169,21 +167,53 @@ function selectedLinks(){
 }
 function updateLinkSelection(){
     const box=$('dl-results'),inputs=[...box.querySelectorAll('input')];
-    const count=inputs.filter(c=>c.checked).length;
-    const checking=inputs.filter(c=>c.dataset.state==='checking').length;
+    const selected=selectedLinks(),count=selected.length;
+    const checking=box.querySelectorAll('[data-checking]').length;
     const known=inputs.filter(c=>c.checked&&+c.dataset.size>=0);
     const total=known.reduce((sum,c)=>sum+Number(c.dataset.size),0);
     const ready=inputs.filter(c=>c.dataset.state==='available').length;
+    const large=count>50||selected.join('\n').length>65536;
+    for(const c of inputs)c.disabled=count>=50&&!c.checked;
     $('dl-review').textContent=(checking?checking+' checking · ':'')+ready+' available · '+count+' selected'+
-        (known.length?' · '+downloadSize(total)+(known.length<count?'+':''):'');
-    $('dl-enqueue').textContent=count?'Queue '+count+(count===1?' link':' links'):'Add to queue';
-    $('dl-enqueue').disabled=!count||!!checking;
+        (known.length?' · '+downloadSize(total)+(known.length<count?'+':''):'')+
+        (large?' · Use up to 50 links and 64 KB':inputs.length>50?' · Select up to 50':'');
+    $('dl-enqueue').textContent=count?'Queue '+count+(count===1?' file':' files'):'Add to queue';
+    $('dl-enqueue').disabled=!count||!!checking||large;
     $('dl-ready').disabled=!!checking||!ready;
-    $('dl-choose').textContent=count===inputs.length?'Select none':'Select all';
+    $('dl-choose').disabled=!!checking||!inputs.length;
+    $('dl-choose').textContent=count&&count===Math.min(inputs.length,50)?'Select none':inputs.length>50?'Select first 50':'Select all';
+    box.querySelector('.grab-head').hidden=!inputs.length;
 }
-function checkLinks(links){
+function resultRow(link,name,host,state,size,displaySize,checked){
+    const safeName=name.replace(/[\u0000-\u001f\u202A-\u202E\u2066-\u2069]/g,'');
+    const suffix=downloadSuffix(safeName);
+    const label=document.createElement('label');
+    label.title=safeName+'\n'+host;
+    label.innerHTML=`<input type="checkbox" value="${esc(link)}" data-state="${state}" data-size="${size}" ${checked?'checked':''}>
+        <span><strong dir="ltr"><bdi>${esc(safeName.slice(0,safeName.length-suffix.length))}</bdi>${esc(suffix)}</strong>
+        <small class="ell" dir="ltr">${esc(host)}</small></span><em>${esc(displaySize)}</em>`;
+    return label;
+}
+function showShareFiles(slot,result){
+    const url=slot.dataset.share,files=result.state==='share'&&Array.isArray(result.files)?result.files:[];
+    const seen=new Set(),rows=document.createDocumentFragment();
+    const room=Math.max(0,50-selectedLinks().length);
+    for(const file of files){
+        if(!file||typeof file.name!=='string'||!file.name||typeof file.id!=='string'||
+            !/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(file.id))continue;
+        const id=file.id.toLowerCase();
+        if(seen.has(id))continue;
+        seen.add(id);
+        rows.append(resultRow(url+'#webx-file='+id,file.name,'gofile.io','available',-1,file.displaySize||'Available',seen.size<=room));
+    }
+    const fallback='Listing unavailable';
+    slot.querySelector('strong').textContent=seen.size?seen.size+(seen.size===1?' file':' files'):fallback;
+    slot.append(rows);
+}
+function checkLinks(){
     const box=$('dl-results');
     if(!box.hidden){stopLinkReview();reviewDownloadLinks();$('dl-links').focus();return}
+    const links=reviewDownloadLinks().split('\n');
     if($('dl-check').disabled)return;
     const index=++linkReviewId;
     $('dl-links').hidden=true;
@@ -192,37 +222,65 @@ function checkLinks(links){
     $('dl-check').title='Stop checking and edit links';
     box.hidden=false;
     box.innerHTML=`<div class="grab-head"><button id="dl-ready">Available only</button><button id="dl-choose"></button></div>
-        <div class="dl-checklist">${links.map(link=>{
+        <div class="dl-checklist"></div>`;
+    const list=box.querySelector('.dl-checklist');
+    // A share can expand into several files. Keep the original link position
+    // on its own group so out-of-order results never target another file.
+    for(const link of links){
+        const slot=document.createElement('div');
+        slot.dataset.checking='';
+        const share=goFileShare(link);
+        if(share){
+            slot.dataset.share=share;
+            slot.innerHTML=`<div class="dl-share-head">
+                <span><strong>Finding files…</strong><small class="ell">GoFile · ${esc(share.split('/').pop())}</small></span>
+                <button data-share-action="open" data-url="${esc(share)}">Open page</button>
+            </div>`;
+        }else{
             const url=new URL(link);
             let name=url.pathname.split('/').pop()||url.host;
             try{name=decodeURIComponent(name)}catch{}
-            return `<label title="${esc(link)}"><input type="checkbox" value="${esc(link)}" data-state="checking" checked>
-                <span><bdi class="ell">${esc(name)}</bdi><small class="ell" dir="ltr">${esc(url.host)}</small></span><em>Checking…</em></label>`;
-        }).join('')}</div>`;
+            const label=resultRow(link,name,url.host,'checking',-1,'Checking…',true);
+            label.title=link;
+            slot.append(label);
+        }
+        list.append(slot);
+    }
     box.onchange=updateLinkSelection;
-    const inputs=[...box.querySelectorAll('input')];
-    $('dl-ready').onclick=()=>{inputs.forEach(c=>c.checked=c.dataset.state==='available');updateLinkSelection()};
+    $('dl-ready').onclick=()=>{
+        const available=[...box.querySelectorAll('input[data-state="available"]')].slice(0,50);
+        box.querySelectorAll('input').forEach(c=>c.checked=available.includes(c));
+        updateLinkSelection();
+    };
     $('dl-choose').onclick=()=>{
-        const value=!inputs.every(c=>c.checked);
-        inputs.forEach(c=>c.checked=value);updateLinkSelection();
+        const inputs=box.querySelectorAll('input'),select=selectedLinks().length<Math.min(50,inputs.length);
+        inputs.forEach((c,i)=>c.checked=select&&i<50);
+        updateLinkSelection();
     };
     updateLinkSelection();
     send('checkLinks',{index,id:active.id,links});
 }
 window.chrome.webview.addEventListener('message',({data:m})=>{
     if(m.kind==='linkResult'&&m.id===active.id&&m.index===linkReviewId){
-        const c=$('dl-results')?.querySelectorAll('input')[m.pos];
-        if(!c)return;
-        const {state,size}=m.result;
+        const slot=$('dl-results')?.querySelector('.dl-checklist')?.children[m.pos];
+        if(!slot||!slot.hasAttribute('data-checking'))return;
+        delete slot.dataset.checking;
+        if(slot.dataset.share){
+            showShareFiles(slot,m.result||{});
+            updateLinkSelection();
+            return;
+        }
+        const c=slot.querySelector('input');
+        const {state,size}=m.result||{state:'unknown',size:-1};
         const labels={available:'Available',missing:'Missing',page:'Web page',skipped:'Skipped',unknown:'Unverified'};
         c.dataset.state=state;
         c.dataset.size=size;
-        c.parentElement.querySelector('em').textContent=state==='available'&&size>=0?downloadSize(size):labels[state];
+        c.parentElement.querySelector('em').textContent=state==='available'&&size>=0?downloadSize(size):labels[state]||labels.unknown;
         if(state==='missing'||state==='page'||state==='skipped')c.checked=false;
         updateLinkSelection();
         return;
     }
     if(m.kind!=='fileLinks'||m.id!==active.id||m.index!==grabRequest||!$('grab-page'))return;
     $('grab-page').disabled=false;
-    reviewFileLinks(m.links,m.links?'No direct file links on this page.':'Couldn’t read this page. Paste direct links below.');
+    reviewFileLinks(m.links,m.links?'No file links on this page.':'Couldn’t read this page. Paste links below.');
 });

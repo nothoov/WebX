@@ -25,7 +25,7 @@ const hideHomeMatches=(()=>{
     function find(){
         hide();
         const query=input.value.trim().toLowerCase();
-        if(!query||document.activeElement!==input||active.url||active.hidden||state.privateWindow||query[0]==='@')return;
+        if(document.activeElement!==input||active.url||active.hidden||state.privateWindow||query[0]==='@')return;
         rows=localAddressMatches(query);
         if(!rows.length)return;
         $('engines').hidden=true;
@@ -43,11 +43,13 @@ const hideHomeMatches=(()=>{
         else go(r.url,newTab);
     }
     input.addEventListener('input',find);
-    input.addEventListener('focus',find);
+    input.addEventListener('focus',()=>{if(input.value.trim())find()});
+    input.addEventListener('click',find);
     input.addEventListener('blur',hide);
     window.addEventListener('blur',hide);
     document.addEventListener('pointerdown',e=>{if(!e.target.closest('#search,#matches'))hide()},true);
     input.addEventListener('keydown',e=>{
+        if(matches.hidden && !e.isComposing && (e.key==='ArrowDown'||e.key==='ArrowUp'))find();
         if(matches.hidden||e.isComposing)return;
         if(e.key==='Escape')hide();
         else if(e.key==='ArrowDown')select(selection===rows.length-1?-1:selection+1);

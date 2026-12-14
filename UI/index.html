@@ -38,7 +38,7 @@
   <div id="titlebar">
     <button id="brand" title="WebX menu" aria-label="WebX menu"><img src="mark.png" alt=""></button>
     <div id="row"><div id="tabs" role="tablist"></div><button class="btn add" data-cmd="new" title="New tab (Ctrl+T)" data-icon="Plus"></button></div>
-    <div id="drag"></div>
+    <div id="drag"><div id="toast" role="status" aria-live="polite" hidden></div></div>
     <div id="private" hidden title="Private browsing"><span data-icon="EyeOff"></span><span>Private</span></div>
     <button id="tabfind" data-pane="tabsearch" title="Search tabs (Ctrl+Shift+A)" aria-label="Search tabs"><span data-icon="Search"></span><b id="tabtotal">1</b></button>
     <div id="windows">
@@ -99,5 +99,4 @@
     <div id="content"></div>
   </aside>
 </div>
-<div id="toast" role="status" hidden></div>
 </body></html>

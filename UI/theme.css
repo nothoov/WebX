@@ -1,6 +1,6 @@
 *{box-sizing:border-box}
 :root{color-scheme:dark;--strip:#11131c;--base:#1c1f2b;--box:#11141e;--hover:#ffffff12;--line:#ffffff18;--ink:#f0f1fa;--mute:#a8afc3;--accent:#94b4ff;--signal:#6aebd2;--selected:#30364a;--hairline:#090c14;--wash:#82a6ff1f}
-body.light{color-scheme:light;--strip:#e2e6f2;--base:#f8f9fe;--box:#e7ebf4;--hover:#22305910;--line:#111e401a;--ink:#172036;--mute:#505d77;--accent:#344ec4;--signal:#007c71;--selected:#fff;--hairline:#cdd3e1;--wash:#496dff17}
+body.light{color-scheme:light;--strip:#e2e6f2;--base:#f8f9fe;--box:#e7ebf4;--hover:#22305910;--line:#111e401a;--ink:#172036;--mute:#505d77;--accent:#344ec4;--signal:#006a61;--selected:#fff;--hairline:#cdd3e1;--wash:#496dff17}
 body{margin:0;background:var(--base);color:var(--ink);font:14px "Segoe UI Variable Text","Segoe UI",sans-serif;display:flex;flex-direction:column;height:100vh;overflow:hidden;user-select:none;cursor:default}
 [hidden]{display:none!important}
 button,input,select{font:inherit;border:0;margin:0;padding:0;outline:none;background:none;color:inherit}
@@ -9,6 +9,9 @@ button{cursor:pointer;border-radius:8px;transition:background .12s,color .12s}
 button:disabled{opacity:.4;cursor:default}
 button:hover:enabled,.btn.chosen{background:var(--hover)}
 button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+body{scrollbar-color:color-mix(in srgb,var(--mute) 52%,transparent) transparent;accent-color:var(--accent)}
+select:enabled{cursor:pointer}
+header button:enabled:active{background:var(--wash)}
 input{min-width:0;flex:1;user-select:text}
 input::placeholder{color:var(--mute)}
 svg{width:18px;height:18px;flex:none}
@@ -34,8 +37,9 @@ header{background:var(--base);border-bottom:1px solid var(--hairline)}
 .tab .private-icon{color:#b993ff}
 .spin{display:inline-block;border:2px solid var(--line);border-top-color:var(--accent);border-radius:100%;animation:spin .72s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
-#drag{flex:1;min-width:40px;height:100%}
-#windows{height:100%}
+#drag{display:flex;align-items:center;justify-content:center;flex:1 0 auto;min-width:32px;height:100%}
+/* Leave window controls intact. Only the tab list scrolls when space runs out. */
+#windows{height:100%;flex:none}
 #windows button{height:100%;width:46px;border-radius:0}
 #windows svg{width:14px;height:14px;stroke-width:1.55}
 #windows #maximize svg{width:12px;height:12px}
@@ -52,6 +56,7 @@ header{background:var(--base);border-bottom:1px solid var(--hairline)}
 #url{height:100%;padding:0 7px;direction:ltr;font-size:13.5px}
 #star{width:27px;height:27px}
 #star.saved{color:#f5b744}
+.light #star.saved{color:#8e5500}
 #star.saved svg{fill:currentColor}
 #address .divider{height:16px;margin:0 1px}
 #protect{color:var(--signal);gap:4px;min-width:30px;padding:0 6px;height:27px;font-weight:600;font-size:12px}
@@ -117,12 +122,15 @@ h1 img{width:1.15em;filter:drop-shadow(0 4px 14px #080e353d)}
 .quick{display:flex;flex-direction:column;align-items:center;gap:9px;width:74px;cursor:pointer;position:relative}
 .quick .tile{width:55px;height:55px;border:1px solid #ffffff9c;background:#f8fafff5;box-shadow:0 3px 12px #070f3526;border-radius:17px;color:#2345b7;font-weight:650;font-size:21px;transition:transform .16s,background .16s}
 .quick .tile svg{width:28px;height:28px}
-.quick:hover .tile,.quick .tile:focus-visible{background:white;transform:translateY(-3px)}
+.quick:hover .tile,.quick .tile:focus-visible{background:white;transform:translateY(-2px)}
+.quick .tile:focus-visible{outline-color:#274bb1;outline-offset:-3px}
+#start :is(#open-private,#custom,#submit,.quick .edit,.added .tile):focus-visible{outline-color:white;outline-offset:-3px}
+.quick .tile:active{transform:none}
 .quick>.caption{font-size:13px;font-weight:560;text-shadow:0 1px 5px #07102c,0 2px 13px #07102ca6;max-width:100%}
-.quick .edit{position:absolute;right:0;top:-8px;width:23px;height:23px;background:#1d233b;box-shadow:0 1px 5px #0005;opacity:0;transition:opacity .15s;border-radius:50%}
+.quick .edit{position:absolute;right:0;top:-8px;width:25px;height:25px;background:#1d233b;box-shadow:0 1px 5px #0005;opacity:0;transition:opacity .15s;border-radius:50%}
 .quick .edit:hover{background:#344063}
 .quick .edit svg{width:12px;height:12px}
-.quick:hover .edit,.edit:focus-visible{opacity:1}
+.quick:hover .edit,.quick:focus-within .edit{opacity:1}
 .quick.added .tile,#custom,#open-private{color:#fff;background:var(--glass);border:1px solid var(--edge)}
 .quick.added .tile{background:#1c265155}
 .quick.added .tile:hover,#custom:hover,#open-private:hover{background:#283975b0}
@@ -165,11 +173,33 @@ body.floating #open-private,body.floating #custom{visibility:hidden}
 }
 @container (height < 380px){#clock,#custom,#open-private{display:none}#center{top:49%}#private-info{margin-top:10px}}
 @container (height < 300px){#center h1{display:none}#private-info p{font-size:12px}}
+@container (height < 190px){
+    #start{overflow-y:auto;scrollbar-width:thin}
+    #center{position:relative;inset:auto;transform:none;margin:8px auto}
+    #shortcuts{max-height:none;overflow:visible;margin-top:4px}
+}
 @container (width < 350px){#searchbox #engine svg+svg{display:none}#search{font-size:12px}#submit{width:28px;height:28px}#center h1{font-size:40px}}
 
 
 body.full header,body.full #rail,body.full #panel{display:none}
-#toast{position:fixed;z-index:8;top:46px;right:15px;max-width:calc(100% - 30px);border-radius:13px;background:var(--selected);box-shadow:0 4px 12px #0003;border:1px solid var(--line);font-weight:500;padding:10px 16px;pointer-events:none}
+/* Native page views cover the area below the toolbar. Keep feedback in the
+   unused drag area and leave the bookmark, address and window buttons clear. */
+#drag #toast{
+    pointer-events:none;display:grid;place-content:center;min-height:25px;
+    max-width:min(420px,calc(100vw - 474px));margin-inline:6px;padding:2px 11px;
+    font-size:12.5px;line-height:14px;font-weight:550;text-align:center;text-wrap:balance;
+    color:var(--ink);background:var(--selected);border:1px solid var(--line);border-radius:11px;
+}
+/* At high display scaling the free space is narrower than a short notice. */
+@media(max-width:960px){
+    #titlebar:has(#toast:not([hidden])){display:grid;height:auto;grid-template-columns:auto minmax(0,1fr) auto auto auto}
+    #titlebar:has(#toast:not([hidden])) #drag{grid-area:2/1/3/-1;height:auto;padding-bottom:4px}
+    #titlebar:has(#toast:not([hidden])) #windows{grid-column:5;height:43px}
+    body.compact #titlebar:has(#toast:not([hidden])) #windows{height:35px}
+    #titlebar:has(#toast:not([hidden])) #tabfind{grid-column:4}
+    #titlebar:has(#toast:not([hidden])) #private{grid-column:3}
+    #drag #toast{max-width:calc(100vw - 16px)}
+}
 #panel{width:clamp(305px,27vw,360px);flex:none;display:flex;flex-direction:column;background:var(--base);border-left:1px solid var(--line)}
 #heading{display:flex;align-items:center;justify-content:space-between;padding:15px 15px 12px 20px;font-size:18px;font-weight:600;letter-spacing:-.35px}
 #paneltitle{display:flex;align-items:center;gap:10px}
@@ -273,6 +303,11 @@ body.large #toolbar .btn svg{width:21px;height:21px}
 body.large #address{height:42px}
 body.large #url,body.large #panel .item,body.large #panel .wx-nav button{font-size:16px}
 body.lessMotion *{transition:none!important;animation:none!important;scroll-behavior:auto!important}
+body.lessMotion .quick .tile{transform:none}
+@media(prefers-reduced-motion:reduce){
+    *,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}
+    .quick .tile:is(:hover,:focus-visible),.quick:hover .tile{transform:none}
+}
 .folderpath{user-select:text;overflow-wrap:anywhere}
 #addons .line b{overflow-wrap:anywhere}
 #panel .wx-action:disabled{opacity:.52}
@@ -283,7 +318,6 @@ body.lessMotion *{transition:none!important;animation:none!important;scroll-beha
 .light #titlebar{background:linear-gradient(100deg,#dce5f7,#e7ebf5 65%,#e7e3f4)}
 #brand{width:38px;margin:0 6px}
 #brand img{width:25px}
-#drag{min-width:32px}
 #tabs{gap:4px;max-width:none}
 #row{flex-shrink:1;min-width:0;gap:6px;padding:0}
 .tab{height:32px;width:212px;min-width:106px;border-radius:10px;padding-inline:10px 5px;gap:8px}
@@ -317,6 +351,7 @@ body:not(.light) #toolbar{background:#1a1e2b}
 #toolbar [data-pane=audio].boost{color:var(--signal)}
 #address{height:35px;border-radius:12px;background:var(--box);margin-inline:6px}
 #address:focus-within{border-color:#739aff;box-shadow:0 0 0 2px #5384fa23}
+.light #address:focus-within{border-color:var(--accent)}
 #rail{width:clamp(184px,18vw,244px);padding:8px 8px 10px;background:color-mix(in srgb,var(--base) 65%,var(--strip))}
 .railheading{padding-left:10px;margin-bottom:8px}
 .railheading>span{flex:1}
@@ -357,6 +392,7 @@ body.compact.side #row .add{width:100%}
     #rail{width:145px}
 }
 @media(max-width:540px){
+    body.large #toolbar .btn{width:29px;padding-inline:0}
     #toolbar>.btn[data-pane=bookmarks],#toolbar>.btn[data-cmd=downloads]{display:none}
     #tabfind{padding:0 4px}#tabfind b{display:none}
     #brand{margin-inline:3px;width:29px}

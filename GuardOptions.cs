@@ -95,7 +95,8 @@ namespace WebX
             StoreOptions(host, t.Private, item);
             ApplyOptions(t);
             Render();
-            core.Reload();
+            await RefreshPlayerFilters(t);
+            if(!IsDisposed && t.Core==core)core.Reload();
         }
 
         // An override belongs to one WebView. Reset it when leaving a restricted site.
@@ -153,6 +154,12 @@ namespace WebX
             bool enabled = guard.Enabled(host, t.Private);
             var item = Options(host, t.Private);
             core.Settings.IsScriptEnabled = !enabled || !item.scripts;
+            // Site exceptions also apply to other open tabs in this profile.
+            // New documents get their own guard as soon as the DOM is ready.
+            if (!t.Busy && IsYouTubeHost(host))
+                foreach (var page in tabs)
+                    if (page.Private==t.Private && page.Core!=null && Protection.Host(page.Url)==host)
+                        UpdateYouTubeGuard(page);
             bool restrict = enabled && item.cookies;
             if (!await CookieControl(t, restrict) && restrict && !IsDisposed && t.Core == core &&
                 Protection.Host(t.Url) == host && guard.Enabled(host, t.Private) && item.cookies)
@@ -206,7 +213,8 @@ namespace WebX
             string host = Protection.Host(sourcePage);
             if (!guard.Enabled(host, t.Private)) return false;
             var item = Options(host, t.Private);
-            return (item.ads != 0 && guard.Block(request, sourcePage, t.Private)) ||
+            return (item.ads != 0 && (guard.Block(request, sourcePage, t.Private) ||
+                    YouTubeAdRequest(host, sourcePage, request, context))) ||
                    MatchExtra(item, request, context, host);
         }
 

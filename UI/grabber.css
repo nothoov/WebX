@@ -18,17 +18,21 @@
 #grab-accept{width:100%;margin-top:7px}
 #dl-results{margin-bottom:8px}
 #dl-results .grab-head{justify-content:space-between}
-.dl-checklist{max-height:clamp(125px,23vh,250px);overflow-y:auto;overscroll-behavior:contain;border:1px solid var(--line);border-radius:10px;background:var(--inset)}
+.dl-checklist{max-height:clamp(150px,28vh,330px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;border:1px solid var(--line);border-radius:10px;background:var(--inset)}
 #content .dl-checklist label{display:flex;align-items:center;gap:7px;margin:0;padding:7px;cursor:pointer;border-bottom:1px solid var(--line)}
-#content .dl-checklist label:last-child{border:0}
+#content .dl-checklist>div:last-child label:last-child{border:0}
 #content .dl-checklist label:hover{background:var(--hover)}
 .dl-checklist span{display:grid;min-width:0;flex:1;font-size:12px;color:var(--ink)}
 .dl-checklist small{color:var(--mute);margin-top:2px;font-size:11px}
-.dl-checklist em{font-size:11px;font-style:normal}
+.dl-checklist em{font-size:11px;font-style:normal;max-width:34%;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.dl-checklist label strong{display:flex;min-width:0;overflow:hidden;font-weight:500;white-space:nowrap}
+.dl-checklist label bdi{overflow:hidden;text-overflow:ellipsis}
+.dl-checklist .dl-share-head{display:flex;align-items:center;gap:6px;padding:6px 8px;background:var(--wash);border-bottom:1px solid var(--line)}
+.dl-checklist .dl-share-head strong{font-weight:550;line-height:1.4;overflow-wrap:anywhere}
+.dl-checklist .dl-share-head small{display:block}
 .dl-checklist input[data-state=available]~em{color:var(--signal)}
 .dl-checklist input[data-state=missing]~em{color:var(--ink)}
 #downloads-view #dl-expand{width:38px}
-body.downloads-wide #toast{top:auto;right:22px;bottom:20px}
 #downloads-view #grab-files label{display:flex;margin:0}
 #downloads-view #grab-files input{width:15px}
 #dl-overview{display:none}

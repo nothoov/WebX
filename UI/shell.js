@@ -17,10 +17,12 @@ let shortcuts = read('shortcuts',defaults), bookmarks = read('bookmarks',[]), hi
 let pane='', active={}, state={tabs:[]}, drag=null, toastTimer, lastTabs='', edit=-1, lastGuard='';
 let editing=false;
 function toast(text) {
+    text=String(text??'');
     $('toast').textContent = text;
     $('toast').hidden=false;
+    $('tabs').querySelector('.active')?.scrollIntoView({block:'nearest',inline:'nearest'});
     clearTimeout(toastTimer);
-    toastTimer=setTimeout(()=>$('toast').hidden=true,2500);
+    toastTimer=setTimeout(()=>$('toast').hidden=true,Math.min(6500,Math.max(2500,text.length*65)));
 }
 function layout(){
     if(state.full)return;
@@ -86,8 +88,12 @@ function drawTabs(){
 }
 function mark(){
     drawSavedBar();
-    $('star').classList.toggle('saved',bookmarks.some(b=>b.url===active.url));
-    $('star').disabled=!active.url;
+    const star=$('star'),saved=!!active.url&&bookmarks.some(b=>b.url===active.url);
+    star.classList.toggle('saved',saved);
+    star.disabled=!active.url;
+    star.title=saved?'Remove bookmark (Ctrl+D)':'Bookmark this page (Ctrl+D)';
+    star.setAttribute('aria-label',star.title);
+    star.setAttribute('aria-pressed',String(saved));
 }
 function render(next){
     const initial=!active.id, changed = active.id!==next.active, resized = state.full!==next.full;
@@ -327,7 +333,9 @@ document.querySelectorAll('[data-icon]').forEach(e=>{
     if(e.title) e.setAttribute('aria-label',e.title);
 });
 document.addEventListener('click',event=>{
-    const el=event.target.closest('button,[data-link],[data-edit],[data-tab]');
+    // A shortcut's icon button and caption share the action on their wrapper.
+    // The pencil has a closer edit action and must never open the site.
+    const el=event.target.closest('[data-edit],[data-link]')||event.target.closest('button,[data-tab]');
     if(!event.target.closest('#engine')) $('engines').hidden=true;
     if(!el) return;
     const d=el.dataset;

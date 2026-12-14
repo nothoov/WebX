@@ -210,7 +210,7 @@ function extraPane(box){
     }
     case 'filters':
         box.innerHTML=`<h3>Domain list</h3><div class="guardstat"><span>HaGeZi Multi NORMAL<br>${state.rules.toLocaleString()} domains</span></div>
-        <p>WebX checks requests locally. Ads served by the site itself can still appear.</p>
+        <p>WebX checks requests locally. YouTube player filters update with WebX. Some ads may still appear.</p>
         <button class="primary" data-cmd="update" ${state.updating?'disabled':''}>${state.updating?'Updating…':'Update filter list'}</button><hr>${item('ShieldCheck','WebX Guard','data-pane="guard"')}`;break;
     case 'erase':
         box.innerHTML=`<p>Choose what to clear from regular browsing. This affects all sites.</p>

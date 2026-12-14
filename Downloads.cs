@@ -31,6 +31,7 @@ namespace WebX
             public WebView2 View;
             public CoreWebView2DownloadOperation Operation;
             public DirectDownload Direct;
+            public GoFileView ShareView;
             public long FinishingSince;
             public string DisplayStatus
             {
@@ -160,6 +161,14 @@ namespace WebX
         {
             if (file.Operation==null) return;
             try { file.Operation.StateChanged-=TransferChanged; } catch (Exception) {}
+            if(file.ShareView!=null)
+            {
+                file.Operation=null;
+                file.Speed=0;
+                file.ShareView.Dispose();
+                file.ShareView=null;
+                return;
+            }
             var retired=file.Owner.View!=file.View ? file.View : null;
             if (file.Owner.View==file.View && file.Owner.Downloading>0) file.Owner.Downloading--;
             file.Operation=null;
@@ -208,7 +217,7 @@ namespace WebX
             if (IsDisposed || transferTimer==null) return;
             foreach (var file in transfers)
             {
-                if (file.Direct!=null && file.Status=="running")
+                if (file.Direct!=null && file.Direct.ShareId==null && file.Status=="running")
                 {
                     file.Total=Interlocked.Read(ref file.Direct.Total);
                     file.Sample(Interlocked.Read(ref file.Direct.Bytes));
@@ -217,7 +226,7 @@ namespace WebX
                 if (op==null) continue;
                 try
                 {
-                    if (!String.IsNullOrEmpty(op.ResultFilePath)) file.Path=op.ResultFilePath;
+                    if (file.ShareView==null && !String.IsNullOrEmpty(op.ResultFilePath)) file.Path=op.ResultFilePath;
                     var total=op.TotalBytesToReceive;
                     file.Total=total.HasValue && total.Value<=Int64.MaxValue ? (long)total.Value : -1;
                     file.Sample(Math.Max(0,op.BytesReceived));
@@ -229,12 +238,23 @@ namespace WebX
                             else if(file.FinishingSince==0) file.FinishingSince=Stopwatch.GetTimestamp();
                             break;
                         case DownloadState.Completed:
+                            if(file.ShareView!=null)
+                            {
+                                if(!String.Equals(op.ResultFilePath,file.Direct.Partial,StringComparison.OrdinalIgnoreCase))
+                                    throw new IOException("Unexpected file path");
+                                file.Direct.OwnsPartial=true;
+                                DownloadSafety.MarkInternet(file.Direct.Partial);
+                                file.Path=FinishDirect(file.Direct);
+                            }
                             file.Status="done"; file.Detail="";
                             DetachTransfer(file);
                             break;
                         case DownloadState.Interrupted:
                             var reason=op.InterruptReason;
                             file.Speed=0;
+                            // A retained, paused share still owns its controller.
+                            // Keep its place until a transfer slot opens.
+                            if(file.ShareView!=null && file.Status=="waiting" && op.CanResume)break;
                             if (reason==Reason.UserPaused || (reason==Reason.UserCanceled && file.Pausing && op.CanResume))
                             {
                                 file.Status="paused"; file.Detail="";
@@ -255,11 +275,17 @@ namespace WebX
                 catch (Exception)
                 {
                     file.Status="failed"; file.Detail="Download no longer available";
+                    if(file.ShareView!=null && file.Direct.OwnsPartial)
+                    {
+                        file.Direct.Cleanup();
+                        file.Detail="Could not save the file in this folder";
+                    }
                     DetachTransfer(file);
                 }
             }
             int regular=0, hidden=0;
             transfers.RemoveAll(f=>!f.Pending && (f.Private?++hidden:++regular)>80);
+            if(!finishing){PumpQueue(false);PumpQueue(true);}
             transferTimer.Enabled=transfers.Any(f=>f.Status=="running");
             SendDownloads();
         }
@@ -271,7 +297,10 @@ namespace WebX
             Send(new {kind="transfers", tab=active.Id, privateTab=active.Private, limit=parallel[active.Private?1:0],
                 chunkLimit=chunkLimit[active.Private?1:0],
                 items=transfers.Where(f=>f.Private==active.Private).Select(f=>new {
-                    id=f.Id, name=f.Direct!=null && f.Pending ? f.Direct.Name : Path.GetFileName(f.Path)??"Download", source=f.Source,
+                    id=f.Id, name=f.Direct!=null && f.Status!="done" ? f.Direct.Name : Path.GetFileName(f.Path)??"Download", source=f.Source,
+                    share=f.Direct!=null && f.Direct.ShareId!=null,
+                    resolve=f.Direct!=null && f.Direct.ShareId!=null && (f.Direct.ShareId=="" || f.Status=="failed"),
+                    shareUrl=f.Direct!=null && f.Direct.ShareId!=null ? f.Direct.Link.AbsoluteUri : null,
                     package=f.Direct==null?null:f.Direct.Package, chunks=f.Direct==null?0:f.Direct.ActiveChunks,
                     status=f.DisplayStatus, detail=f.Detail, bytes=f.Bytes, total=f.Total, speed=(long)f.Speed, batch=f.Direct!=null
                 }).ToArray()});
@@ -316,6 +345,7 @@ namespace WebX
             {
                 RefreshDownloads();
                 if(file.Operation==null)return;
+                if(file.ShareView!=null){Notify("GoFile is finishing this file. Use Open page if you need to retry.");return;}
                 var tab=tabs.FirstOrDefault(t=>t==file.Owner && t.View==file.View && t.Core!=null)
                     ?? tabs.FirstOrDefault(t=>t.Private==hidden && t.Core!=null);
                 if(tab==null){Notify("Open a website in this window to view browser downloads.");return;}
@@ -343,8 +373,9 @@ namespace WebX
         void TransferAction(Transfer file,string action)
         {
             if (!file.Pending || (action=="pause" && file.Status=="running" && file.DisplayStatus!="running")) return;
-            if (file.Direct!=null)
+            if (file.Direct!=null && file.Operation==null)
             {
+                if(file.Direct.ShareId=="" && action!="cancel")return;
                 if (action=="resume" && file.Status!="running") file.Status="waiting";
                 else if (action=="pause" && file.Status!="retry") StopDirect(file,false);
                 else if (action=="cancel") StopDirect(file,true);
@@ -366,9 +397,12 @@ namespace WebX
                     file.Pausing=true;
                     op.Pause();
                 }
+                else if (action=="pause" && file.ShareView!=null && file.Status=="waiting")
+                    file.Status="paused";
                 else if (action=="resume" && op.State==DownloadState.Interrupted &&
                     (file.Status=="paused" || (file.Status=="retry" && op.CanResume && Retryable(op.InterruptReason))))
                 {
+                    if(file.ShareView!=null){file.Status="waiting";return;}
                     // Resume only the native operation. Never replay a request or
                     // navigate to a URL supplied by an interrupted transfer.
                     file.Pausing=false;
@@ -390,6 +424,7 @@ namespace WebX
             public int Chunks=1;
             public volatile int ActiveChunks;
             public string Package;
+            public string ShareId;
             public Uri Link;
             public string Folder, Partial, ETag, Resource, Name;
             public long Total=-1, Bytes;
@@ -411,21 +446,26 @@ namespace WebX
         {
             package=new string((package??"").Where(c=>!Char.IsControl(c) && !(c>='\u202A'&&c<='\u202E')
                 && !(c>='\u2066'&&c<='\u2069')).Take(80).ToArray()).Trim();
-            if (String.IsNullOrWhiteSpace(payload)||payload.Length>65536) { Notify("Select up to 50 direct links.");return; }
+            if (String.IsNullOrWhiteSpace(payload)||payload.Length>65536) { Notify("Select up to 50 files.");return; }
             int room=Math.Max(0,100-transfers.Count(f=>f.Private==hidden&&f.Pending));
             var known=new HashSet<string>(transfers.Where(f=>f.Private==hidden&&f.Pending&&f.Direct!=null)
-                .Select(f=>f.Direct.Link.AbsoluteUri),StringComparer.Ordinal);
+                .Select(f=>f.Direct.ShareId==null ? f.Direct.Link.AbsoluteUri : f.Direct.Link.AbsoluteUri+FileMarker+f.Direct.ShareId),StringComparer.Ordinal);
             var batch=new List<Uri>();
             int skipped=0;
             foreach(string line in payload.Split(new[]{'\n'},StringSplitOptions.RemoveEmptyEntries))
             {
                 Uri url;
                 if(!Uri.TryCreate(line.Trim(),UriKind.Absolute,out url) || !ValidDirectUri(url)){ skipped++; continue; }
-                if(!String.IsNullOrEmpty(url.Fragment))url=new Uri(url.GetLeftPart(UriPartial.Query));
+                if(GoFilePage(url)!=null)
+                {
+                    if(reviewOwner!=active || !reviewedShares.ContainsKey(url.AbsoluteUri))
+                    {Notify("Choose the files from GoFile before adding this share.");return;}
+                }
+                else if(!String.IsNullOrEmpty(url.Fragment))url=new Uri(url.GetLeftPart(UriPartial.Query));
                 if(!known.Add(url.AbsoluteUri)){ skipped++; continue; }
                 batch.Add(url);
             }
-            if(batch.Count==0){Notify("No new direct links to queue.");return;}
+            if(batch.Count==0){Notify("No new files to queue.");return;}
             if(batch.Count>Math.Min(50,room)){Notify("Room for "+Math.Min(50,room)+" more links in this batch.");return;}
             var origin=active;
             string folder=FolderName();
@@ -440,12 +480,16 @@ namespace WebX
             if (active==null||active!=origin||active.Private!=hidden) return;
             foreach(var url in batch)
             {
-                var name=DownloadSafety.SafeName(Uri.UnescapeDataString(url.Segments.LastOrDefault()??""));
+                var page=GoFilePage(url);
+                ShareItem selected=null;
+                if(page!=null && !reviewedShares.TryGetValue(url.AbsoluteUri,out selected))continue;
+                var name=DownloadSafety.SafeName(selected==null?Uri.UnescapeDataString(url.Segments.LastOrDefault()??""):selected.name);
                 var entry=new Transfer {Private=hidden,Status="queued",Source=url.IdnHost,Path=Path.Combine(folder,name)};
-                entry.Direct=new DirectDownload { Link=url, Folder=folder, Name=name,
+                entry.Direct=new DirectDownload { Link=page??url, Folder=folder, Name=name, ShareId=selected==null?null:selected.id,
                     Package=package.Length>0 ? package : url.IdnHost,
                     Partial=Path.Combine(folder,"WebX-"+entry.Id+".part") };
                 transfers.Add(entry);
+                if(page!=null)transfers.RemoveAll(f=>f.Private==hidden && f.Direct!=null && f.Direct.ShareId=="" && f.Direct.Link==page);
             }
             EnsureTransferTimer();
             SendDownloads();
@@ -456,10 +500,31 @@ namespace WebX
         void PumpQueue(bool hidden)
         {
             if(IsDisposed || Disposing) return;
-            int slots=parallel[hidden?1:0]-transfers.Count(f=>f.Private==hidden && f.Direct!=null && f.Direct.Stop!=null);
+            int slots=parallel[hidden?1:0]-transfers.Count(f=>f.Private==hidden && f.Direct!=null &&
+                (f.Direct.Stop!=null || (f.Operation!=null&&f.Status=="running")));
             if(slots<=0)return;
-            foreach(var file in transfers.Where(f=>f.Private==hidden && f.Status=="waiting" && f.Direct!=null && f.Direct.Stop==null).Take(slots).ToArray())
-                RunDirect(file);
+            // Keep the number of live guest pages small even at a high direct-link limit.
+            int guests=2-transfers.Count(f=>f.Private==hidden && f.Direct!=null && f.Direct.ShareId!=null &&
+                (f.Direct.Stop!=null || f.Operation!=null));
+            foreach(var file in transfers.Where(f=>f.Private==hidden && f.Status=="waiting" && f.Direct!=null && f.Direct.Stop==null).ToArray())
+            {
+                if(file.ShareView!=null)
+                {
+                    try
+                    {
+                        file.Pausing=false;
+                        file.SampleBytes=file.Bytes;
+                        file.SampleAt=Stopwatch.GetTimestamp();
+                        file.Operation.Resume();
+                        file.Status="running";
+                    }
+                    catch(Exception){file.Status="paused";Notify("GoFile couldn’t resume this file.");continue;}
+                }
+                else if(file.Direct.ShareId==null)RunDirect(file);
+                else if(guests>0 && file.Direct.ShareId!=""){guests--;StartShare(file);}
+                else continue;
+                if(--slots==0)break;
+            }
         }
 
         static void StopDirect(Transfer file,bool cancel)

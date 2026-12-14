@@ -87,10 +87,22 @@ function saveSession(){
     if(prefs.saveHistory&&prefs.startup==='resume')save('session',urls.slice(0,24));
     else if(localStorage.getItem('session'))localStorage.removeItem('session');
 }
+// A late title change must never recreate a cleared visit or reorder history.
+window.chrome.webview.addEventListener('message',({data:m})=>{
+    if(m.kind!=='visitTitle'||!prefs.saveHistory)return;
+    const visit=historyLog.find(h=>h.url===m.url);
+    if(!visit||visit.title===m.title)return;
+    visit.title=m.title;
+    save('history',historyLog);
+    if(pane==='history'&&!active.hidden)drawResults();
+});
 window.addEventListener('storage',e=>{
     if(e.key==='preferences'){Object.assign(prefs,read('preferences',{}));chromePrefs();send('memory',{index:prefs.memory})}
     if(e.key==='bookmarks'){bookmarks=read('bookmarks',[]);mark()}
-    if(e.key==='history')historyLog=read('history',[]);
+    if(e.key==='history'){
+        historyLog=read('history',[]);
+        if(pane==='history'&&!active.hidden)drawResults();
+    }
     if(e.key==='shortcuts'){shortcuts=read('shortcuts',[]);drawLinks()}
 });
 

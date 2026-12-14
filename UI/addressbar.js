@@ -15,20 +15,23 @@ function localAddressMatches(query,limit=5){
         seen.add(url);
         rows.push({title:title||text,url,text,glyph,label,tab});
     }
-    for(const t of state.tabs){
+    // A blank field is a request for recent visits. Don't fill that space
+    // with the default shortcuts that are already visible on the new tab.
+    if(q)for(const t of state.tabs){
         if(!t.hidden&&t.id!==active.id)add(t.title,t.url,'AppWindow','Switch tab',t.id);
-        if(rows.length>=limit)return rows;
-    }
-    for(const [title,url] of shortcuts){
-        add(title,url,'ArrowUpRight','Shortcut');
-        if(rows.length>=limit)return rows;
-    }
-    for(const b of bookmarks){
-        add(b.title,b.url,'Bookmark','Bookmark');
         if(rows.length>=limit)return rows;
     }
     if(prefs.saveHistory)for(const h of historyLog){
         add(h.title,h.url,'History','History');
+        if(rows.length>=limit)return rows;
+    }
+    if(!q)return rows;
+    for(const b of bookmarks){
+        add(b.title,b.url,'Bookmark','Bookmark');
+        if(rows.length>=limit)return rows;
+    }
+    for(const [title,url] of shortcuts){
+        add(title,url,'ArrowUpRight','Shortcut');
         if(rows.length>=limit)break;
     }
     return rows;
@@ -65,13 +68,14 @@ function localAddressMatches(query,limit=5){
             input.setAttribute('aria-activedescendant',list.children[i].id);
         }
     }
-    function showMatches(direction=0){
-        const query=input.value.trim();
-        if(state.full||document.activeElement!==input||(!query&&!direction)){hide();return}
+    function showMatches(direction=0,explicit=false){
+        const selectedAddress=input.selectionEnd-input.selectionStart===input.value.length;
+        const query=selectedAddress&&(direction||explicit)?'':input.value.trim();
+        if(state.full||document.activeElement!==input){hide();return}
         const rect=$('address').getBoundingClientRect(),d=devicePixelRatio;
         const row=prefs.large?54:46, y=rect.bottom+5;
         const limit=Math.min(5,Math.floor((innerHeight-y-22)/row));
-        const next=localAddressMatches(direction&&input.selectionEnd-input.selectionStart===input.value.length?'':query,limit);
+        const next=localAddressMatches(query,limit);
         if(!next.length||rect.width<100){hide();return}
         rows=next;owner=active.id;
         list.replaceChildren(...rows.map((r,i)=>{
@@ -98,6 +102,8 @@ function localAddressMatches(query,limit=5){
         }else go(r.url,newTab);
     }
 
+    // New tabs focus the field automatically. Only reveal visits on user input.
+    input.addEventListener('click',()=>showMatches(0,true));
     input.addEventListener('input',e=>{if(!e.isComposing)showMatches()});
     input.addEventListener('keydown',e=>{
         if(e.isComposing)return;
@@ -120,6 +126,7 @@ function localAddressMatches(query,limit=5){
     document.addEventListener('pointerdown',e=>{if(e.target!==input||e.button!==0)hide()},true);
     document.addEventListener('wheel',()=>hide(),{capture:true,passive:true});
     window.chrome.webview.addEventListener('message',({data:m})=>{
+        if(m.kind==='key'&&m.action==='address'){showMatches(0,true);return}
         if(!rows.length)return;
         if(m.kind==='pickedSuggestion'&&m.sequence===sequence)open(m.index,m.newTab);
         if(m.kind==='suggestionsClosed'&&m.sequence===sequence)hide(false);

@@ -45,6 +45,8 @@ namespace WebX
             public bool Private, Busy, Ready, Audio, Muted;
             public bool Sleeping, Waiting, Deferred;
             public int Downloading;
+            public string PlayerFilter;
+            public int PlayerFilterRevision;
             public DateTime HiddenAt = DateTime.UtcNow;
             public int Gain = 100;
             public int Hits;

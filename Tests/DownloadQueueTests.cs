@@ -12,6 +12,7 @@ namespace WebX {
             var b=(Browser)FormatterServices.GetUninitializedObject(typeof(Browser));
             foreach(var data in new Dictionary<string,object>{
                 {"transfers",new List<Transfer>()},{"queueLeases",new List<DownloadLease>()},
+                {"reviewedShares",new Dictionary<string,ShareItem>(StringComparer.Ordinal)},
                 {"parallel",new[]{2,2}},{"chunkLimit",new[]{1,1}},
                 {"privateWindow",hidden},{"downloadFolder",testDir},{"preferences",new Preferences()}
             })typeof(Browser).GetField(data.Key,BindingFlags.Instance|BindingFlags.NonPublic).SetValue(b,data.Value);
@@ -81,6 +82,23 @@ namespace WebX {
                 foreach(var t in d.transfers)StopDirect(t,true);
                 d.SaveDownloadQueue();
                 Assert(Directory.GetFiles(QueueDirectory(),"*.queue").Length==0,"Cancellation clears persisted pending jobs");
+                var shares=Mock();
+                var selected=shares.AddSample("unit.txt").Direct;
+                selected.Link=new Uri("https://gofile.io/d/Example1");
+                selected.ShareId=Guid.NewGuid().ToString("D");
+                shares.AddSample("Example2").Direct.Link=new Uri("https://gofile.io/d/Example2");
+                shares.SaveDownloadQueue();
+                shares.CloseDownloadQueue();
+                var reopened=Mock();
+                Assert(reopened.transfers.Count==2 && reopened.transfers.All(f=>f.Status=="queued"),"Guest shares wait for Start after restart");
+                Assert(reopened.transfers.Any(f=>f.Direct.Link==selected.Link && f.Direct.Name=="unit.txt" &&
+                    f.Direct.ShareId==selected.ShareId),"Reviewed file identity survives recovery");
+                var unreviewed=reopened.transfers.Single(f=>f.Direct.Name=="Example2");
+                reopened.TransferAction(unreviewed,"resume");
+                Assert(unreviewed.Direct.ShareId=="" && unreviewed.Status=="queued","Legacy GoFile pages require review before starting");
+                foreach(var t in reopened.transfers)StopDirect(t,true);
+                reopened.SaveDownloadQueue();
+                reopened.CloseDownloadQueue();
                 var invalid=Path.Combine(QueueDirectory(),Guid.NewGuid().ToString("N")+".queue");
                 File.WriteAllText(invalid,"bad encrypted data");
                 Assert(Mock().transfers.Count==0,"Malformed ciphertext ignored");

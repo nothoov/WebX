@@ -18,7 +18,7 @@
 
 ## Get started
 
-This source tree builds **WebX 0.2.1**. [Download the Windows x64 ZIP](https://github.com/nothoov/WebX/releases/download/v0.2.1/WebX-v0.2.1-Windows-x64.zip) or [get the source](https://github.com/nothoov/WebX/releases/download/v0.2.1/WebX-v0.2.1-Source.zip).
+This source tree builds **WebX 0.2.2**. [Download the Windows x64 ZIP](https://github.com/nothoov/WebX/releases/download/v0.2.2/WebX-v0.2.2-Windows-x64.zip) or [get the source](https://github.com/nothoov/WebX/releases/download/v0.2.2/WebX-v0.2.2-Source.zip).
 
 1. Use the **Windows x64** ZIP to run WebX, or build from this source folder using the steps below.
 2. Extract the entire ZIP and keep the `Licenses` folder with `WebX.exe`.
@@ -45,9 +45,15 @@ Open the full **Download manager** with **Ctrl+J**. The toolbar download button 
 
 WebX can split a file across connections when it is at least 2 MiB and the server supports byte ranges and supplies a strong ETag. Each chunk needs at least 1 MiB. If the server changes the file or refuses a range, WebX can restart the transfer with a single connection.
 
+### GoFile shares
+
+Paste public GoFile share links under **Add links** and select **Find files**. WebX opens the listings one at a time in a guest session without your profile cookies. It shows the file names and sizes available on each page. Choose up to 50 files, select **Queue**, then **Start**. If a previous version queued the share page itself, choose **Review files**.
+
+WebX reads up to 100 visible file rows per share. It checks the file ID and name again before using the site's download button. Guest transfers use up to two live pages per queue, including paused transfers. They use the site's connection and restart from the beginning after closing WebX. For a restricted, expired or changed share, choose **Open page** to check what the site offers.
+
 ### What happens when you close WebX
 
-WebX encrypts unfinished regular direct links, including any URL parameters, for your Windows account. Reopen **Ctrl+J** and choose **Start** to continue in the current download folder. Links can expire. After a normal close, a matching single-connection partial file can resume if the site confirms the same version. Multi-chunk files restart after closing the app. Cancel unwanted links to remove them from the saved queue.
+WebX encrypts unfinished regular direct links, including any URL parameters, and queued GoFile selections for your Windows account. Reopen **Ctrl+J** and choose **Start** to continue in the current download folder. Links can expire. After a normal close, a matching single-connection partial file can resume if the site confirms the same version. Multi-chunk files restart after closing the app. Cancel unwanted links to remove them from the saved queue.
 
 Private queues are temporary. Closing the last private tab stops private downloads. Downloads started by a site's own button can keep going after you close the tab, but end when the window closes. **Finishing** means the browser is still confirming the result. If **Review** appears, use it to check for a browser prompt.
 
@@ -71,7 +77,7 @@ WebX saves batch downloads under unique names. Certain executable and shortcut f
 | Tabs | Drag tabs into order. Choose horizontal or collapsible vertical tabs, or switch on Compact toolbar in Appearance. Restore up to 24 regular pages on startup. |
 | Memory saver | Sleep idle tabs manually or automatically after five minutes or ten seconds. Automatic sleeping starts off. WebX skips the active tab and tabs playing audio, loading or downloading. |
 | New tab | Choose Dusk, Aurora or Slate. Show or hide the clock, edit shortcuts or start with a blank page. |
-| Search | Type to see local matches from open tabs, shortcuts, bookmarks and saved history. Choose a result with the arrow keys and Enter. Try `@gh webview2` for GitHub or `@wiki astronomy` for Wikipedia. Right-click the address bar to copy a clean link or manage site search. |
+| Search | Click the empty address bar or press Ctrl+L to see up to five recent visits when history is on. Type to search tabs, shortcuts, bookmarks and history locally. Choose a result with the arrow keys and Enter. Try `@gh webview2` for GitHub or `@wiki astronomy` for Wikipedia. Right-click the address bar to copy a clean link or manage site search. |
 | Profile | Edit your local name and icon, import bookmarks from HTML, or export bookmarks and selected preferences as JSON. Backups exclude history, passwords and cookies. |
 | Extensions | Load compatible unpacked extensions from trusted folders in a regular profile. Store installation and extension toolbar popups are unavailable. |
 
@@ -81,6 +87,8 @@ WebX saves batch downloads under unique names. Certain executable and shortcut f
 </p>
 
 ## Watch and listen
+
+When ad filtering is enabled on YouTube, Guard checks known ad requests, hides promoted slots and removes separate ad entries from supported player responses. It also uses a visible **Skip** button when available. The shield count covers blocked requests only. Some ads may still play, including ads delivered within the video. The player rules ship with WebX updates.
 
 The **waveform** button opens the active tab’s volume slider. It adjusts supported players from 0% to 300% while they play. Click the percentage to return to 100%. High gain can distort sound. Protected streams and some embedded players control their own volume.
 
@@ -126,13 +134,18 @@ On Windows x64 with .NET Framework 4.8, open PowerShell in the extracted folder 
 
 The build script downloads the pinned WebView2 SDK, checks its SHA-256 digest, compiles WebX and tests addresses, Guard, link cleaning, default browser registration, update packages and download file names. Registration tests use a simulated registry. The output is in `dist\`. An optional [Windows build workflow](ci/build-windows.yml.example) is included as a template. To enable it in a fork, copy it to `.github/workflows/build.yml`.
 
-For additional download tests on Windows, run these commands after the build. They reuse the cached SDK, create isolated test data and serve test files on loopback.
+For additional tests on Windows, run these commands after the build. They reuse the cached SDK and use isolated local fixtures. The GoFile and YouTube checks use simulated pages.
 
 ```powershell
 .\Tests\NativeDownloads.ps1
 .\Tests\ChunkedDownloads.ps1
 .\Tests\NativeDownloads.ps1 -Queue
+.\Tests\GoFileDownloads.ps1
+.\Tests\Shortcuts.ps1
+.\Tests\YouTubeGuard.ps1
 ```
+
+With Node.js installed, run `node Tests/AddressMatches.cjs` to check address suggestions.
 
 ## Help and credits
 

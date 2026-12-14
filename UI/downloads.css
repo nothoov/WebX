@@ -71,6 +71,11 @@ body.large #downloads-view :is(.dl-actions button,.dl-info){font-size:13px}
 .dl-toggle svg{flex:none;color:var(--accent)}
 .dl-toggle[aria-expanded=false] svg{transform:rotate(-90deg)}
 #downloads-view [data-download=review]{color:var(--accent);padding-inline:7px}
+#downloads-view .dl-share-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+#downloads-view [data-share-action]{font-size:12px;padding:6px 8px;font-weight:550;color:var(--accent)}
+#downloads-view .dl-share-actions button{background:var(--wash)}
+#downloads-view [data-share-action]:hover{background:var(--hover)}
+body.downloads-wide #dl-queue .dl-share-actions{padding-left:46px}
 #dl-control{padding:7px 0 2px;border-top:1px solid var(--line)}
 .dl-bulk{display:flex;align-items:stretch;gap:5px}
 #downloads-view .dl-bulk button{flex:1 1 auto;padding:8px 4px;border-radius:8px;background:var(--hover);font-size:12px;font-weight:550}

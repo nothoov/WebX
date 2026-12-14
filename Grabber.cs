@@ -12,15 +12,19 @@ namespace WebX
         int linkCheckId;
         void CancelLinkChecks(int? index=null)
         {
-            if(linkChecks!=null && (!index.HasValue || index.Value==linkCheckId))linkChecks.Cancel();
+            if(index.HasValue && index.Value!=linkCheckId)return;
+            if(linkChecks!=null)linkChecks.Cancel();
+            reviewedShares.Clear();
+            reviewOwner=null;
         }
 
-        // Only a click on Check links requests metadata. Do not send page cookies,
-        // follow a redirect to a local address, or substitute a file GET for HEAD.
+        // Direct file checks use HEAD without page cookies. GoFile shares
+        // follow a separate review path in a disposable guest page.
         sealed class LinkResult
         {
             public string state="unknown";
             public long size=-1;
+            public ShareItem[] files;
         }
         static async Task<LinkResult> CheckDownloadLink(string link,CancellationToken cancellation)
         {
@@ -87,6 +91,7 @@ namespace WebX
             {
                 linkChecks=checks;
                 linkCheckId=command.index;
+                reviewOwner=tab;
                 try
                 {
                     // Keep requests bounded and update individual rows as soon as they finish.
@@ -95,9 +100,16 @@ namespace WebX
                         while(next<links.Length && !checks.IsCancellationRequested && active==tab && !IsDisposed)
                         {
                             int pos=next++;
-                            var result=await CheckDownloadLink(links[pos],checks.Token);
+                            Uri original;
+                            var page=Uri.TryCreate(links[pos],UriKind.Absolute,out original)?GoFilePage(original):null;
+                            var result=page==null?await CheckDownloadLink(links[pos],checks.Token):
+                                await ReadGoFileShare(page,tab.Private,checks.Token);
                             if(!IsDisposed && !checks.IsCancellationRequested && active==tab)
+                            {
+                                if(result.files!=null)foreach(var item in result.files)
+                                    reviewedShares[page.AbsoluteUri+FileMarker+item.id]=item;
                                 Send(new {kind="linkResult",id=tab.Id,index=command.index,pos,result});
+                            }
                         }
                     };
                     await Task.WhenAll(Enumerable.Range(0,3).Select(i=>worker()));
@@ -122,7 +134,8 @@ namespace WebX
                     let u;
                     try{u=new URL(a.href)}catch{continue}
                     if(!/^https?:$/.test(u.protocol)||u.username||u.password)continue;
-                    if(!a.hasAttribute('download')&&!/\.(?:zip|7z|rar|tar|gz|bz2|xz|iso|exe|msi|apk|dmg|deb|rpm|pdf|epub|docx?|xlsx?|pptx?|odt|rtf|txt|csv|json|xml|md|png|webp|gif|jpe?g|avif|svg|ico|bmp|mp3|wav|flac|ogg|m4a|webm|mkv|mov|mp4|avi|srt|vtt)$/i.test(u.pathname))continue;
+                    const share=/^(?:www\.)?gofile\.io$/i.test(u.host)&&/^\/d\/[a-z0-9-]{6,36}\/?$/i.test(u.pathname);
+                    if(!share&&!a.hasAttribute('download')&&!/\.(?:zip|7z|rar|tar|gz|bz2|xz|iso|exe|msi|apk|dmg|deb|rpm|pdf|epub|docx?|xlsx?|pptx?|odt|rtf|txt|csv|json|xml|md|png|webp|gif|jpe?g|avif|svg|ico|bmp|mp3|wav|flac|ogg|m4a|webm|mkv|mov|mp4|avi|srt|vtt)$/i.test(u.pathname))continue;
                     u.hash='';
                     const url=u.href;
                     if(url.length>4096||found.has(url))continue;

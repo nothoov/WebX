@@ -144,7 +144,10 @@ namespace WebX
                         if (core == null) break;
                         guard.Toggle(Protection.Host(t.Url), t.Private);
                         ApplyOptions(t);
-                        Render(); core.Reload(); break;
+                        Render();
+                        await RefreshPlayerFilters(t);
+                        if(!IsDisposed && t.Core==core)core.Reload();
+                        break;
                     case "update":
                         if (guard.Updating) break;
                         var updating = guard.Update(); Render();

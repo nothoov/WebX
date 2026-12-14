@@ -35,6 +35,9 @@ namespace WebX
                 if (view.IsDisposed || view != t.View || IsDisposed) return;
                 if (view.CoreWebView2.Profile.IsInPrivateModeEnabled != t.Private)
                     throw new InvalidOperationException("Unexpected browsing profile");
+                t.PlayerFilter=null;
+                await PreparePlayerFilter(t,view);
+                if (view.IsDisposed || view!=t.View || IsDisposed) return;
                 t.Ready = true;
                 Connect(t, view);
                 LowerTarget(t);
@@ -49,12 +52,22 @@ namespace WebX
             }
         }
 
+        static string HistoryRoute(string url)
+        {
+            int hash=url.IndexOf('#');
+            return hash<0 ? url : url.Substring(0,hash);
+        }
+
         void Connect(Tab t, WebView2 view)
         {
             var core = view.CoreWebView2;
             string previousPage = "";
+            string loadedRoute=null, pendingTitle=null;
             DateTime changedAt = DateTime.MinValue;
             ConnectAudio(t, view);
+            core.DOMContentLoaded += (s,e) => {
+                if (t.View==view && e.NavigationId==t.Navigation) UpdateYouTubeGuard(t);
+            };
             core.ContainsFullScreenElementChanged += (s,e) => Later(() => {
                 if (IsDisposed || t != active || view != t.View || t.Core == null) return;
                 if (core.ContainsFullScreenElement) SetFullscreen(true, true);
@@ -99,8 +112,22 @@ namespace WebX
                 ApplyOptions(t);
             };
             core.SourceChanged += (s,e) => {
-                if (t.View != view || !Address.IsWeb(core.Source)) return;
-                t.Url = core.Source; dirty = true;
+                if (t.View != view) return;
+                if (e.IsNewDocument) loadedRoute=pendingTitle=null;
+                var source=core.Source;
+                if (!Address.IsWeb(source)) return;
+                t.Url = source; dirty = true;
+                // pushState, replaceState and same-document Back/Forward don't
+                // complete a new navigation. Track only path or query changes
+                // within an already loaded regular page, ignoring anchor jumps.
+                if (loadedRoute==null || t.Busy) return;
+                var route=HistoryRoute(source);
+                if (route==loadedRoute) return;
+                loadedRoute=route;
+                pendingTitle=null;
+                if (preferences.noHistory || route.Length>8192) return;
+                Send(new {kind="visit", url=route, title=t.Title});
+                pendingTitle=route;
             };
             core.HistoryChanged += (s,e) => dirty = true;
             core.DocumentTitleChanged += (s,e) => {
@@ -108,13 +135,27 @@ namespace WebX
                 var title = core.DocumentTitle.Trim();
                 t.Title = title.Length == 0 ? Protection.Host(t.Url) : title.Substring(0,Math.Min(title.Length,240));
                 dirty = true;
+                // Site routers often set the new title just after changing the URL.
+                if (pendingTitle!=null)
+                {
+                    if (!t.Busy && !preferences.noHistory)
+                        Send(new {kind="visitTitle", url=pendingTitle, title=t.Title});
+                    pendingTitle=null;
+                }
             };
             core.NavigationCompleted += (s,e) => {
                 if (t.View != view || t.Navigation != e.NavigationId) return;
                 t.Busy = false; dirty = true;
-                if (Address.IsWeb(core.Source)) t.Url = core.Source;
-                if (e.IsSuccess && !t.Private && !preferences.noHistory && Address.IsWeb(t.Url))
-                    Send(new {kind="visit", url=t.Url, title=t.Title});
+                var source=core.Source;
+                if (!Address.IsWeb(source)) return;
+                t.Url = source;
+                // A page restored by Back/Forward may skip DOMContentLoaded.
+                if (e.IsSuccess) UpdateYouTubeGuard(t);
+                if (!e.IsSuccess || t.Private) return;
+                loadedRoute=HistoryRoute(source);
+                pendingTitle=null;
+                if (!preferences.noHistory && source.Length<=8192)
+                    Send(new {kind="visit", url=source, title=t.Title});
             };
             core.FaviconChanged += async (s,e) => {
                 try

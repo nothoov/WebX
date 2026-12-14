@@ -22,7 +22,7 @@ namespace WebX
         }
         sealed class SavedLink
         {
-            public string Link, Package, Name;
+            public string Link, Package, Name, ShareId;
             public int Chunks;
             public ResumePoint Resume;
         }
@@ -236,7 +236,15 @@ namespace WebX
             var item=new Transfer {Status="queued",Source=host,Path=Path.Combine(folder,name)};
             item.Direct=new DirectDownload { Link=url, Folder=folder, Name=name, Package=package,
                 Chunks=Math.Max(1,Math.Min(8,link.Chunks)), Partial=QueuePartial(folder,item.Id) };
-            RecoverPartial(item,link.Resume);
+            var page=GoFilePage(url);
+            if(page!=null)
+            {
+                item.Direct.Link=page;
+                Guid selected;
+                if(Guid.TryParseExact(link.ShareId,"D",out selected))item.Direct.ShareId=selected.ToString();
+                else item.Direct.ShareId=""; // A previous build saved the web page itself.
+            }
+            else RecoverPartial(item,link.Resume);
             return item;
         }
 
@@ -350,7 +358,7 @@ namespace WebX
                     string signature=QueueSignature(items,folder);
                     if(!closing && lease.Signature==signature)continue;
                     var links=items.Select(item=>new SavedLink {
-                        Link=item.Direct.Link.AbsoluteUri, Name=item.Direct.Name, Package=item.Direct.Package,
+                        Link=item.Direct.Link.AbsoluteUri, Name=item.Direct.Name, Package=item.Direct.Package,ShareId=item.Direct.ShareId,
                         Chunks=item.Direct.Chunks, Resume=Checkpoint(item,folder)
                     }).ToArray();
                     lease.Write(new SavedQueue { Version=1, Parallel=parallel[0], Chunks=chunkLimit[0], Links=links });
