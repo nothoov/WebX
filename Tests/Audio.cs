@@ -137,6 +137,70 @@ namespace WebX
 
             if (Environment.GetEnvironmentVariable("WEBX_TEST_PIP") == "1")
                 await TestMiniPlayer(page);
+            await TestPlayerOnlyMemory();
+        }
+
+        async Task<Tab> AddPlayerTestTab()
+        {
+            var view = new WebView2();
+            Controls.Add(view);
+            await view.EnsureCoreWebView2Async(env);
+            view.Visible = false;
+            var tab = new Tab { Id=tabs.Count+1, Ready=true, View=view };
+            tabs.Add(tab);
+            var loaded = new TaskCompletionSource<bool>();
+            tab.Core.NavigationCompleted += (s,e) => loaded.TrySetResult(e.IsSuccess);
+            tab.Core.NavigateToString("<title>Hidden tab</title>");
+            if (await Task.WhenAny(loaded.Task, Task.Delay(4000)) != loaded.Task || !await loaded.Task)
+                throw new Exception("Hidden player fixture did not load");
+            return tab;
+        }
+
+        async Task TestPlayerOnlyMemory()
+        {
+            musicTab = active;
+            tabs.Add(musicTab);
+            active = await AddPlayerTestTab();
+            sideTab = await AddPlayerTestTab();
+            var asleep = await AddPlayerTestTab();
+            var busy = await AddPlayerTestTab();
+            var downloading = await AddPlayerTestTab();
+            var background = await AddPlayerTestTab();
+            active.Audio = true;
+            busy.Busy = true;
+            downloading.Downloading = 1;
+            Check(await Sleep(asleep,true), "Already sleeping before player-only mode");
+            Func<Tab,bool> sleeping = t => t.Sleeping && t.Core.IsSuspended &&
+                t.Core.MemoryUsageTargetLevel == CoreWebView2MemoryUsageTargetLevel.Low;
+            Func<Tab,bool> awake = t => !t.Sleeping && !t.Core.IsSuspended;
+
+            foreach (int setting in new[] { 0, 1 })
+            {
+                mode = setting;
+                playerOnly = true;
+                SleepIdle(false);
+                for (int i=0; i<125 && !(active.Sleeping && sideTab.Sleeping && background.Sleeping); i++)
+                    await Task.Delay(40);
+                Check(sleeping(active) && sleeping(sideTab) && sleeping(background),
+                    "Player-only mode immediately suspends hidden tabs, memory setting " + mode);
+                Check(awake(musicTab) && awake(busy) && awake(downloading),
+                    "Player source, loading tabs and downloads stay awake");
+                if (setting == 1)
+                {
+                    busy.Busy = false;
+                    downloading.Downloading = 0;
+                    SleepIdle(false);
+                    for (int i=0; i<125 && !(busy.Sleeping && downloading.Sleeping); i++) await Task.Delay(40);
+                    Check(sleeping(busy) && sleeping(downloading) && awake(musicTab),
+                        "Tabs sleep after loading and downloads finish");
+                }
+                RestorePlayerTabs();
+                Check(!playerOnly && awake(active) && awake(sideTab) && (mode!=0 || awake(background)),
+                    "Restore visible tabs and honor memory setting " + mode);
+                Check(sleepTimer.Enabled == (mode != 0) && sleepTimer.Interval == SleepCheckMs,
+                    "Restore normal sleep schedule");
+                Check(asleep.Sleeping && asleep.Core.IsSuspended, "Restore preserves previously sleeping tabs");
+            }
         }
 
         async Task TestMusicRouting(CoreWebView2 page)

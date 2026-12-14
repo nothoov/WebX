@@ -47,7 +47,8 @@ namespace WebX
             public string Url = "", Title = "New tab", Icon = "", Prev, Next;
             public bool Private, Busy, Ready, Audio, Muted;
             public DateTime LastAudio;
-            public bool Sleeping, Waiting, Deferred;
+            public bool Sleeping, Waiting, Deferred, PlayerSleep;
+            public DateTime RetrySleepAt;
             public int Downloading;
             public string PlayerFilter;
             public int PlayerFilterRevision;
@@ -513,7 +514,8 @@ namespace WebX
         {
             if(t==musicTab)CloseMusic();
             if (t.Core != null) Forget(t);
-            var view = t.View; t.View = null; t.Ready = t.Sleeping = t.Waiting = false; t.Downloading = 0;
+            var view = t.View; t.View = null; t.Ready = t.Sleeping = t.Waiting = t.PlayerSleep = false; t.Downloading = 0;
+            t.RetrySleepAt = DateTime.MinValue;
             if (view != null) ReleaseWithVideoResume(view);
         }
         void ToHome(bool back)

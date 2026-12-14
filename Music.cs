@@ -57,10 +57,19 @@ namespace WebX
 
         bool KeepPlayerOnly()
         {
+            // Hide the native page controllers before the parent form. Once the
+            // form is hidden, changing a child's Visible flag may send no event.
+            if(full)Fullscreen();
+            // Moving focus to the other pane here would swap the split tabs.
+            chrome.Focus();
+            if(sideTab!=null && sideTab!=musicTab && sideTab.View!=null)sideTab.View.Visible=false;
+            if(active!=null && active!=musicTab && active.View!=null)active.View.Visible=false;
             MinimizeToTray();
-            if(Visible || tray==null || !tray.Visible)return false;
+            if(Visible || tray==null || !tray.Visible){LayoutContent();return false;}
             playerOnly=true;
             music.BrowserVisibility(false,true);
+            sleepTimer.Start();
+            Later(()=>{if(playerOnly && !finishing)SleepIdle(false);});
             return true;
         }
 
@@ -165,7 +174,7 @@ namespace WebX
         void RestoreFromTray()
         {
             if(IsDisposed || finishing)return;
-            playerOnly=false;
+            RestorePlayerTabs();
             if(!Visible)Show();
             if(WindowState==FormWindowState.Minimized)
                 WindowState=wasMaximized ? FormWindowState.Maximized : FormWindowState.Normal;
@@ -182,7 +191,7 @@ namespace WebX
             minimized=now;
             if(!now)
             {
-                playerOnly=false;
+                RestorePlayerTabs();
                 UpdateTray();
                 if(music!=null)music.BrowserVisibility(true);
                 return;

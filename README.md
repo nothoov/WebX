@@ -18,7 +18,7 @@
 
 ## Get started
 
-This source tree builds **WebX 0.2.11**. [Download the Windows x64 ZIP](https://github.com/nothoov/WebX/releases/download/v0.2.11/WebX-v0.2.11-Windows-x64.zip) or [get the source](https://github.com/nothoov/WebX/releases/download/v0.2.11/WebX-v0.2.11-Source.zip).
+This source tree builds **WebX 0.2.12**. [Download the Windows x64 ZIP](https://github.com/nothoov/WebX/releases/download/v0.2.12/WebX-v0.2.12-Windows-x64.zip) or [get the source](https://github.com/nothoov/WebX/releases/download/v0.2.12/WebX-v0.2.12-Source.zip).
 
 1. Use the **Windows x64** ZIP to run WebX, or build from this source folder using the steps below.
 2. Extract the entire ZIP and keep the `Licenses` folder with `WebX.exe`.
@@ -163,7 +163,9 @@ A fresh tab at 100% uses direct audio. After boosting, **Reload with direct audi
 
 ![Floating WebX player showing a sample track](Art/Music.png)
 
-Start a song, then click the music note beside the waveform or press **Ctrl+Shift+M**. Close the browser window with **×** to leave the mini player on screen. The original tab and the rest of that window stay running in the background, so a paused song keeps its place too.
+Start a song, then click the music note beside the waveform or press **Ctrl+Shift+M**. Close the browser window with **×** to leave the mini player on screen. The music tab stays awake even if you pause the song or hide the player.
+
+WebX puts the other tabs in that window to sleep immediately, even with Memory saver off. Tabs that are loading or downloading get time to finish. If WebView2 declines to suspend a page, WebX retries without unloading it. **Show WebX** wakes the visible tabs. With Memory saver off, it also wakes background tabs that were awake when you closed the window. Tabs you put to sleep yourself stay asleep until selected.
 
 - Click **−** on the player or press **Esc** to hide it. Playback continues. Click the WebX tray icon to bring back just the player.
 - Right-click the tray icon for playback controls, **Show WebX** or **Exit WebX**.

@@ -107,11 +107,11 @@ function drawSettings(box) {
             '<button class="switch" id="wx-gpu" role="switch" aria-label="Use hardware acceleration when available"></button>',
             'GPU video playback 4K performance graphics display rendering')
             + togglePref('miniOnMinimize','Show the music player when minimized','When a regular tab is playing audio, keep its controls on screen. Open the player anytime with Ctrl+Shift+M.','media sound audio mini player songs')
-            + togglePref('keepPlayer','Keep the mini player open when closing WebX','With the player open, closing a regular window keeps its tabs running in the background. Use the player’s minus button to hide it. Choose Exit WebX to quit. Private tabs and sites set to clear data on close are excluded.','background music close x tray audio')
+            + togglePref('keepPlayer','Keep the mini player open when closing WebX','Close the window to keep the music tab awake and put other tabs to sleep, even with Memory saver off. Tabs loading or downloading wait until they finish. Private tabs and sites set to clear data on close prevent background playback.','background music close x tray audio sleep RAM')
             + togglePref('minimizeToTray','Minimize WebX to the system tray','Hide this window from the taskbar when minimized. Right-click the tray icon and select Show WebX to restore the browser.','background taskbar music notification area')
             + row('Memory saver','Choose when to put idle background tabs to sleep.',
             `<select data-pref="memory" aria-label="Memory saver"><option value="0">Off</option><option value="1">After 5 minutes</option><option value="2">After 10 seconds</option></select>`,'performance RAM automatic sleeping')
-            + row('Tabs that stay awake','WebX skips the active tab and tabs that are loading, playing audio or downloading files. Sleeping tabs may receive notifications late.',icon('Moon'),'memory saver')
+            + row('Tabs that stay awake','While browsing, WebX skips visible tabs and those loading, playing audio or downloading files. Sleeping tabs may receive notifications late.',icon('Moon'),'memory saver')
             + row('Performance','See how much memory your tabs are using.',button('tasks','Task manager','Gauge'),'tasks RAM')
             + row('Default browser','Choose which browser opens links from other apps.',button('open-defaults','Manage','ChevronRight'),'system windows'),
         extensions: extendedMarkup('extensions'),
@@ -120,7 +120,7 @@ function drawSettings(box) {
         files: extendedMarkup('files'),
         access: extendedMarkup('access'),
         reset: extendedMarkup('reset'),
-        about: row('WebX','Version 0.2.11 · Windows x64','<img class="wx-logo" src="mark.png" alt="">','version')
+        about: row('WebX','Version 0.2.12 · Windows x64','<img class="wx-logo" src="mark.png" alt="">','version')
             + updateMarkup()
             + togglePref('autoUpdates','Check for updates automatically','Check nothoov/WebX on GitHub once a day while WebX is open. You decide when to install.','browser upgrades')
             + row('Discord support','Get help and share feedback with the WebX community.',
