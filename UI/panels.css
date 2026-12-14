@@ -25,7 +25,12 @@
 #panel:not(.catalog) .btn svg,#panel:not(.catalog) .item>svg{width:17px;height:17px}
 
 /* Menu */
-#panel.hub #content{padding-bottom:0;scroll-padding-bottom:60px}
+#panel.hub #content{padding-bottom:0}
+@media(min-height:551px){
+    #panel.hub #content{display:flex;flex-direction:column;overflow:hidden}
+    #panel.hub #hub-commands{min-height:0;overflow-y:auto;scrollbar-width:thin;overscroll-behavior:contain}
+    #panel.hub .hubfoot{flex:none}
+}
 #panel.hub #paneltitle{letter-spacing:-.65px}
 #panel.hub .guardlink{padding:11px;gap:9px;background:var(--guard-wash);border:0;border-radius:11px}
 #panel.hub .guardlink:hover{background:color-mix(in srgb,var(--signal) 15%,var(--panel-bg))}
@@ -43,10 +48,13 @@
 #panel.hub .view-controls{background:var(--inset);border-radius:12px;margin-bottom:7px;padding:0 11px}
 #panel.hub #content .zoomline{padding:4px 0;gap:3px;border-top:1px solid var(--line);min-height:40px}
 #panel.hub .zoomline b{margin-left:7px}
-#panel.hub .zoomline .btn{width:30px;height:30px}
-#panel.hub .zoomline button:last-child{margin-left:6px}
+#panel.hub .zoomline .btn{width:31px;height:31px}
+#panel.hub .zoomline #zoom{min-width:47px;border-radius:8px;font-variant-numeric:tabular-nums}
+#panel.hub .zoomline #zoom:hover{background:var(--hover);color:var(--accent)}
+#panel.hub .zoomline button:last-child{margin-left:10px;position:relative}
+#panel.hub .zoomline button:last-child:before{content:"";position:absolute;left:-7px;height:16px;width:1px;background:var(--line)}
 #panel.hub .hubfoot{
-    position:sticky;bottom:0;z-index:1;margin-top:7px;
+    margin-top:7px;
     padding:9px 0 12px;background:var(--panel-bg);
 }
 #panel.hub .hubfoot .item:hover{background:color-mix(in srgb,var(--accent) 20%,var(--panel-bg))}
@@ -57,6 +65,7 @@
 #panel:not(.catalog) .sound{border:0;border-radius:12px;background:var(--inset);padding:8px 13px 13px;margin:0 0 12px}
 #panel.hub:not(.catalog) .sound{padding:5px 0 8px;background:none;margin:0}
 #panel:not(.catalog) .sound .line{padding:0}
+#panel .sound .line b span+span{display:none}
 #panel:not(.catalog) .sound .line svg{width:17px;height:17px;color:var(--mute)}
 #panel:not(.catalog) #level{background:var(--wash);padding:3px 8px;font-size:12px;line-height:18px;border-radius:7px;min-width:50px}
 #panel:not(.catalog) #level:hover{background:color-mix(in srgb,var(--accent) 22%,var(--inset))}
@@ -143,7 +152,10 @@ body.large #panel:not(.catalog) #content p{font-size:14px}
     #panel.hub .quickgrid button{padding:5px 0}
     #panel.hub:not(.catalog) .sound{display:flex;align-items:center;gap:10px;min-height:43px;padding-block:3px}
     #panel.hub .sound .line{width:auto;gap:7px}
-    #panel.hub .sound .line b,#panel.hub .sound .scale{display:none}
+    #panel.hub .sound .line b span:first-child,#panel.hub .sound .scale{display:none}
+    #panel.hub .sound .line b span+span{display:inline}
+    #panel.hub .sound .line b{font-size:13px}
+    #panel.hub .sound .line svg{display:none}
     #panel.hub .sound #gain{flex:1}
 }
 @media(max-height:550px){
@@ -153,4 +165,9 @@ body.large #panel:not(.catalog) #content p{font-size:14px}
     #panel.hub:not(.catalog) .sound{min-height:38px;padding-block:1px}
     #panel.hub .hubfoot{margin-top:2px;padding-block:4px}
 }
-@media(max-height:430px){#panel.hub .hubfoot{position:static}}
+/* At high display scaling, a docked panel can leave only a sliver of
+   the new tab page. Keep its controls out of the focus order until closed. */
+@media(max-width:600px){
+    body:not(.floating,.downloads-wide,.catalogOpen) #workspace:has(#start:not([hidden])):has(#panel:not([hidden])) :is(#surface,#rail){display:none}
+    body:not(.floating,.downloads-wide,.catalogOpen) #workspace:has(#start:not([hidden])) #panel{width:100%;border-left:0}
+}

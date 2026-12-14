@@ -18,7 +18,7 @@
 
 ## Get started
 
-This source tree builds **WebX 0.2.2**. [Download the Windows x64 ZIP](https://github.com/nothoov/WebX/releases/download/v0.2.2/WebX-v0.2.2-Windows-x64.zip) or [get the source](https://github.com/nothoov/WebX/releases/download/v0.2.2/WebX-v0.2.2-Source.zip).
+This source tree builds **WebX 0.2.3**. [Download the Windows x64 ZIP](https://github.com/nothoov/WebX/releases/download/v0.2.3/WebX-v0.2.3-Windows-x64.zip) or [get the source](https://github.com/nothoov/WebX/releases/download/v0.2.3/WebX-v0.2.3-Source.zip).
 
 1. Use the **Windows x64** ZIP to run WebX, or build from this source folder using the steps below.
 2. Extract the entire ZIP and keep the `Licenses` folder with `WebX.exe`.
@@ -112,7 +112,10 @@ A fresh tab at 100% uses direct audio. After boosting, **Reload with direct audi
 | Ctrl+, / Alt+F | Open settings or the WebX menu |
 | Ctrl+Space / Shift+Esc | Open more tools or the task manager |
 | Ctrl+Shift+Y | Request playback resync |
+| Ctrl+Plus / Ctrl+Minus / Ctrl+0 | Zoom in, zoom out or reset to 100% |
 | F11 / Esc | Enter or exit fullscreen |
+
+To adjust zoom, open the menu and use the minus and plus buttons. Select the percentage to reset it. A new tab can scale from 50% to 200% without resizing the toolbar. Websites support 30% to 400%.
 
 ## Privacy and compatibility
 
@@ -143,6 +146,7 @@ For additional tests on Windows, run these commands after the build. They reuse 
 .\Tests\GoFileDownloads.ps1
 .\Tests\Shortcuts.ps1
 .\Tests\YouTubeGuard.ps1
+.\Tests\Zoom.ps1
 ```
 
 With Node.js installed, run `node Tests/AddressMatches.cjs` to check address suggestions.

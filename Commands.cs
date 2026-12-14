@@ -80,7 +80,9 @@ namespace WebX
                         break;
                     case "title": windowLabel=String.IsNullOrWhiteSpace(c.value)?"":c.value+" · "; Render(); break;
                     case "stats":
-                        var info = await env.GetProcessExtendedInfosAsync();
+                        System.Collections.Generic.IEnumerable<CoreWebView2ProcessExtendedInfo> info=null;
+                        try { info=await env.GetProcessExtendedInfosAsync(); }
+                        catch (Exception) { /* The runtime may not have process details. Publish unavailable rows. */ }
                         if(!IsDisposed) Send(new {kind="stats",items=tabs.Select(x=>new {id=x.Id,bytes=TabBytes(x,info)}).ToArray()});
                         break;
                     case "option": Option(t,c.field,c.index); break;
@@ -137,8 +139,7 @@ namespace WebX
                     case "mute": if (core != null) core.IsMuted = !core.IsMuted; break;
                     case "focus": if (core != null) t.View.Focus(); break;
                     case "zoom":
-                        if (core != null) t.View.ZoomFactor = c.index == 0 ? 1 :
-                            Math.Max(0.3, Math.Min(4, Math.Round(t.View.ZoomFactor + c.index/10.0, 1)));
+                        if (t == active) ChangeZoom(t,c.index);
                         break;
                     case "guard":
                         if (core == null) break;
@@ -151,8 +152,8 @@ namespace WebX
                     case "update":
                         if (guard.Updating) break;
                         var updating = guard.Update(); Render();
-                        try { await updating; Notify("WebX Guard rules updated"); }
-                        catch { Notify("Update failed. Your previous rules are still active."); }
+                        try { await updating; Notify("Domain list updated"); }
+                        catch { Notify("Couldn’t update the domain list. WebX is still using the previous list."); }
                         Render(); break;
                     case "clear":
                         var target = tabs.FirstOrDefault(x => x.Ready && !x.Private);
@@ -175,7 +176,7 @@ namespace WebX
                             if ((c.index & 4)!=0) kinds |= CoreWebView2BrowsingDataKinds.DiskCache;
                             await profile.ClearBrowsingDataAsync(kinds);
                             if ((kinds & CoreWebView2BrowsingDataKinds.BrowsingHistory)!=0) {
-                                closed.Clear(); ClearRecovery(); Send(new { kind="cleared" });
+                                ClearRecovery(); Send(new { kind="cleared" });
                             }
                             else Notify("Selected browser data cleared");
                         }
@@ -206,7 +207,7 @@ namespace WebX
         // Accelerator callbacks run while Chromium is waiting. Always defer browser work.
         long TabBytes(Tab t, System.Collections.Generic.IEnumerable<CoreWebView2ProcessExtendedInfo> info)
         {
-            if(t.Core==null)return 0;
+            if(info==null || t.Core==null)return 0;
             try {
                 var proc = info.First(p=>p.AssociatedFrameInfos.Any(f=>f.FrameId==t.Core.FrameId));
                 using(var process=Process.GetProcessById((int)proc.ProcessInfo.ProcessId)) return process.PrivateMemorySize64;
@@ -228,6 +229,7 @@ namespace WebX
             var key = e.KeyCode;
             if (e.Control && !e.Alt)
             {
+                if (HandleZoomKey(key,e)) return;
                 if (key == Keys.T) cmd = e.Shift ? "reopen" : "new";
                 if (key == Keys.N) cmd = e.Shift ? "privateWindow" : "window";
                 if (key == Keys.Delete && e.Shift) ui = "erase";

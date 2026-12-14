@@ -76,7 +76,7 @@ header{background:var(--base);border-bottom:1px solid var(--hairline)}
 .railheading{display:flex;align-items:center;justify-content:space-between;margin:0 0 4px;padding-left:11px;color:var(--mute);font-weight:600;font-size:13px}
 /* New tabs */
 #start{
-    position:absolute;inset:0;isolation:isolate;color:#fff;overflow:hidden;
+    position:absolute;inset:0;isolation:isolate;color:#fff;overflow:hidden auto;scrollbar-width:thin;container-type:size;
     background:linear-gradient(180deg,#0c12310a 12%,#0b12322b 60%,#02091d64 100%),url('dusk.jpg') center/cover;
     --glass:#0b143790;--edge:#d5e1ff4d
 }
@@ -174,7 +174,6 @@ body.floating #open-private,body.floating #custom{visibility:hidden}
 @container (height < 380px){#clock,#custom,#open-private{display:none}#center{top:49%}#private-info{margin-top:10px}}
 @container (height < 300px){#center h1{display:none}#private-info p{font-size:12px}}
 @container (height < 190px){
-    #start{overflow-y:auto;scrollbar-width:thin}
     #center{position:relative;inset:auto;transform:none;margin:8px auto}
     #shortcuts{max-height:none;overflow:visible;margin-top:4px}
 }
@@ -249,6 +248,10 @@ pre{white-space:pre-wrap;word-break:break-word;user-select:text;font:12px/1.55 C
 .tab.asleep{color:var(--mute);opacity:.72}.tab.asleep>svg{color:var(--accent)}
 
 body.catalogOpen #rail,body.catalogOpen #surface{display:none}
+/* Keep controls under the full download manager out of the tab sequence
+   without changing the native page's saved layout bounds. */
+body.downloads-wide #surface,body.downloads-wide #rail{visibility:hidden}
+body.downloads-wide #panel .dl-search:focus-within{outline:2px solid var(--accent);outline-offset:1px}
 #panel.hub #heading{padding-bottom:9px}
 #panel.hub #paneltitle{font-size:19px;letter-spacing:-.7px}
 #panel.hub #paneltitle svg{display:none}
@@ -393,6 +396,9 @@ body.compact.side #row .add{width:100%}
 }
 @media(max-width:540px){
     body.large #toolbar .btn{width:29px;padding-inline:0}
+    body:not(.side) .tab:not(.active){flex:0 0 auto;width:auto;min-width:max-content;gap:2px;padding-inline:3px 1px}
+    body:not(.side) .tab:not(.active) b{display:none}
+    body:not(.side) .tab.active{min-width:97px;gap:4px;padding-inline:5px 3px}
     #toolbar>.btn[data-pane=bookmarks],#toolbar>.btn[data-cmd=downloads]{display:none}
     #tabfind{padding:0 4px}#tabfind b{display:none}
     #brand{margin-inline:3px;width:29px}

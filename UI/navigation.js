@@ -49,6 +49,19 @@ function bindLibraryKeys(){
     }
     filter.onkeydown=$('results').onkeydown=move;
 }
+// A different window can reorder the saved list while this panel is open.
+// Refresh the row indexes, retaining an in-progress edit if one is visible.
+function refreshBookmarkResults(){
+    const edit=document.querySelector('#results .bookmark-edit');
+    const focus=edit?.contains(document.activeElement)?document.activeElement:null;
+    drawResults();
+    if(!edit)return;
+    const index=bookmarks.findIndex(b=>b.url===edit.dataset.original);
+    const record=document.querySelector('[data-rename="'+index+'"]')?.closest('.record');
+    if(record)record.replaceWith(edit);
+    else $('results').prepend(edit);
+    focus?.focus({preventScroll:true});
+}
 function editBookmark(index){
     const old=bookmarks[index];
     if(!old||pane!=='bookmarks')return;
@@ -57,6 +70,7 @@ function editBookmark(index){
     if(!line)return;
     const edit=document.createElement('form');
     edit.className='bookmark-edit';
+    edit.dataset.original=old.url;
     edit.innerHTML=`<label>Name<input class="field" maxlength="240" autocomplete="off" required></label>
         <label>Address<input class="field" type="url" maxlength="8192" autocomplete="off" spellcheck="false" required></label>
         <span role="status"></span><div><button type="button" class="secondary">Cancel</button><button class="primary">Save</button></div>`;
@@ -64,20 +78,28 @@ function editBookmark(index){
     const [name,href]=edit.querySelectorAll('input');
     name.value=old.title;href.value=old.url;
     name.select();
-    edit.querySelector('.secondary').onclick=drawResults;
-    edit.onkeydown=e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();drawResults()}};
+    function finish(url){
+        drawResults();
+        const i=bookmarks.findIndex(b=>b.url===url);
+        (document.querySelector('[data-rename="'+i+'"]')||$('filter')).focus();
+    }
+    edit.querySelector('.secondary').onclick=()=>finish(old.url);
+    edit.onkeydown=e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();finish(old.url)}};
     edit.onsubmit=e=>{
         e.preventDefault();
         const note=edit.querySelector('span');
-        if(bookmarks[index]!==old){drawResults();toast('Bookmarks changed in another window');return}
+        const current=bookmarks.findIndex(b=>b.url===old.url&&b.title===old.title);
+        if(current<0){note.textContent='This bookmark changed in another window. Cancel to see the current list.';return}
         let url;
         try{
             url=new URL(href.value.trim());
             if(!/^https?:$/.test(url.protocol)||url.username||url.password)throw Error();
         }catch{note.textContent='Enter an HTTP or HTTPS web address.';return}
         if(!name.value.trim()){note.textContent='Give this bookmark a name.';return}
-        if(bookmarks.some(b=>b!==old&&b.url===url.href)){note.textContent='That page is already bookmarked.';return}
-        bookmarks[index]={title:name.value.trim(),url:url.href};
-        savedList=null;save('bookmarks',bookmarks);mark();drawResults();toast('Bookmark updated');
+        if(bookmarks.some((b,i)=>i!==current&&b.url===url.href)){note.textContent='That page is already bookmarked.';return}
+        const next=bookmarks.slice();
+        next[current]={title:name.value.trim(),url:url.href};
+        if(!save('bookmarks',next))return;
+        bookmarks=next;mark();finish(url.href);toast('Bookmark updated');
     };
 }

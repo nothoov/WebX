@@ -3,6 +3,9 @@
 function syncSettings() {
     const root = $('wx-settings');
     if (!root) return;
+    $('wx-resume-tip').textContent=prefs.saveHistory
+        ? 'WebX can reopen up to 24 regular tabs. Private tabs stay closed.'
+        : 'Tab restore is paused. Turn on Save browsing history in Privacy and security to reopen regular tabs.';
     root.querySelectorAll('[data-pref]').forEach(el => {
         const v = prefs[el.dataset.pref];
         if (el.matches('select')) el.value = v;
@@ -70,7 +73,7 @@ function drawSettings(box) {
                     <option value="resume">Restore previous tabs</option>
                     <option value="url">Open a specific page</option>
                 </select>
-                <p id="wx-resume-tip" hidden>WebX can reopen up to 24 regular tabs. Private tabs stay closed.</p>
+                <p id="wx-resume-tip" role="status" hidden></p>
                 <form id="wx-startform" autocomplete="off" hidden>
                     <label for="wx-site">Startup page</label>
                     <div class="wx-url"><input id="wx-site" placeholder="https://example.com" spellcheck="false" maxlength="4096" value="${esc(prefs.startUrl || '')}" required>
@@ -92,7 +95,7 @@ function drawSettings(box) {
                 icon('ShieldCheck'),'ads trackers protection')
             + togglePref('strictDefault','Aggressive ad blocking by default','Some sites may need standard blocking to work properly.','strict mode ads trackers')
             + row('Filter list','<span id="wx-rules"></span> domains in the local list.',button('update','Update list'),'ads trackers blocking'),
-        privacy: togglePref('saveHistory','Save browsing history','Keep a list of pages visited in regular tabs.','save history')
+        privacy: togglePref('saveHistory','Save browsing history','Keep a list of pages visited in regular tabs. Turning this off pauses tab restore and crash recovery.','save history')
             + row('Clear browsing data','Choose what to remove from this device.',button('erase','Choose data','ChevronRight'),'history cookies cache'),
         permissions: permissionMarkup(),
         system: row('Use hardware acceleration when available',
@@ -111,7 +114,7 @@ function drawSettings(box) {
         files: extendedMarkup('files'),
         access: extendedMarkup('access'),
         reset: extendedMarkup('reset'),
-        about: row('WebX','Version 0.2.2 · Windows x64','<img class="wx-logo" src="mark.png" alt="">','version')
+        about: row('WebX','Version 0.2.3 · Windows x64','<img class="wx-logo" src="mark.png" alt="">','version')
             + updateMarkup()
             + togglePref('autoUpdates','Check for updates automatically','Check nothoov/WebX on GitHub once a day while WebX is open. You decide when to install.','browser upgrades')
             + row('Discord support','Get help and share feedback with the WebX community.',
@@ -267,8 +270,10 @@ function drawSettings(box) {
                 /^[\w+.-]+:(?!\d+(?:[/?#]|$))/i.test(value) && !/^https?:\/\//i.test(value)) throw Error();
             const url = new URL(raw);
             if (url.username || url.password) throw Error();
-            change('startUrl',url.href);
-            change('startup','url');
+            if(!changePreferences({startUrl:url.href,startup:'url'})){
+                $('wx-urlstatus').textContent='Couldn’t save this startup page. Your previous setting is unchanged.';
+                return;
+            }
             $('wx-site').value = url.href;
             $('wx-urlstatus').textContent='Startup page saved.';
         } catch {

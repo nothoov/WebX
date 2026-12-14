@@ -32,7 +32,12 @@ namespace WebX
             public CoreWebView2DownloadOperation Operation;
             public DirectDownload Direct;
             public GoFileView ShareView;
-            public long FinishingSince;
+            public long FinishingSince,FinishedOrder;
+            public bool NeedsShareReview
+            {
+                get { return Direct!=null && Direct.ShareId!=null &&
+                    (Status=="failed" || (Direct.ShareId=="" && Pending)); }
+            }
             public string DisplayStatus
             {
                 get
@@ -61,6 +66,27 @@ namespace WebX
         }
 
         readonly List<Transfer> transfers=new List<Transfer>();
+        long finishedSequence;
+        void TrimFinishedDownloads()
+        {
+            // Browser downloads are prepended, queued links are appended.
+            // Age entries by completion so either kind keeps its newest files.
+            int regular=0,hidden=0;
+            foreach(var entry in transfers)
+            {
+                if(entry.Pending)continue;
+                if(entry.FinishedOrder==0)entry.FinishedOrder=++finishedSequence;
+                if(entry.Private)hidden++;else regular++;
+            }
+            if(regular<=80 && hidden<=80)return;
+            foreach(var entry in transfers.Where(f=>!f.Pending).OrderBy(f=>f.FinishedOrder).ToArray())
+            {
+                if(entry.Private ? hidden<=80 : regular<=80)continue;
+                transfers.Remove(entry);
+                if(entry.Private)hidden--;else regular--;
+                if(regular<=80 && hidden<=80)break;
+            }
+        }
         Timer transferTimer;
         void EnsureTransferTimer()
         {
@@ -283,8 +309,7 @@ namespace WebX
                     DetachTransfer(file);
                 }
             }
-            int regular=0, hidden=0;
-            transfers.RemoveAll(f=>!f.Pending && (f.Private?++hidden:++regular)>80);
+            TrimFinishedDownloads();
             if(!finishing){PumpQueue(false);PumpQueue(true);}
             transferTimer.Enabled=transfers.Any(f=>f.Status=="running");
             SendDownloads();
@@ -299,7 +324,7 @@ namespace WebX
                 items=transfers.Where(f=>f.Private==active.Private).Select(f=>new {
                     id=f.Id, name=f.Direct!=null && f.Status!="done" ? f.Direct.Name : Path.GetFileName(f.Path)??"Download", source=f.Source,
                     share=f.Direct!=null && f.Direct.ShareId!=null,
-                    resolve=f.Direct!=null && f.Direct.ShareId!=null && (f.Direct.ShareId=="" || f.Status=="failed"),
+                    resolve=f.NeedsShareReview,
                     shareUrl=f.Direct!=null && f.Direct.ShareId!=null ? f.Direct.Link.AbsoluteUri : null,
                     package=f.Direct==null?null:f.Direct.Package, chunks=f.Direct==null?0:f.Direct.ActiveChunks,
                     status=f.DisplayStatus, detail=f.Detail, bytes=f.Bytes, total=f.Total, speed=(long)f.Speed, batch=f.Direct!=null

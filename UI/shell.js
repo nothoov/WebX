@@ -5,7 +5,10 @@ const send = (cmd, data={}) => window.chrome.webview.postMessage({cmd,...data});
 const icon = name => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name]||''}</svg>`;
 const esc = s => String(s ?? '').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
 const read = (k, fallback) => { try {return JSON.parse(localStorage.getItem(k)) ?? fallback} catch{return fallback} };
-const save = (k,value) => {try {localStorage.setItem(k,JSON.stringify(value))} catch {toast("WebX couldn't save your changes")}};
+const save = (k,value) => {
+    try {localStorage.setItem(k,JSON.stringify(value));return true}
+    catch {toast("WebX couldn't save your changes");return false}
+};
 const providers=['Google','DuckDuckGo','Bing'];
 const prefs = {...initialPrefs,...read('preferences',{})};
 const defaults = [
@@ -15,7 +18,10 @@ const defaults = [
 ];
 let shortcuts = read('shortcuts',defaults), bookmarks = read('bookmarks',[]), historyLog = read('history',[]);
 let pane='', active={}, state={tabs:[]}, drag=null, toastTimer, lastTabs='', edit=-1, lastGuard='';
-let editing=false;
+let editing=false, shortcutOriginal=null, shortAddress=false;
+function updateAddressHint(){
+    $('url').placeholder=shortAddress?'Search':active.hidden?'Search privately or enter web address':'Search or enter web address';
+}
 function toast(text) {
     text=String(text??'');
     $('toast').textContent = text;
@@ -38,7 +44,7 @@ function chromePrefs(){
     if(prefs.side) $('vertical').append($('row'));
     else $('drag').before($('row'));
     $('engine').innerHTML=brands[prefs.engine.toLowerCase()]+icon('ChevronDown');
-    $('search').placeholder='Search with '+prefs.engine+' or enter a URL';
+    $('search').placeholder=active.hidden?'Search privately or enter a URL':'Search with '+prefs.engine+' or enter a URL';
     $('tabs').setAttribute('aria-orientation',prefs.side?'vertical':'horizontal');
     $('engines').innerHTML=providers.map(p=>`<button role="menuitem" data-engine="${p}">${brands[p.toLowerCase()]}${p}${p===prefs.engine?icon('Check'):''}</button>`).join('');
     $('clock').hidden=!prefs.clock;
@@ -47,13 +53,25 @@ function chromePrefs(){
     layout();
 }
 function change(key,value){
-    prefs[key]=value;
-    save('preferences',prefs);
+    return changePreferences({[key]:value});
+}
+// Commit related changes together before showing confirmation or applying
+// them to the native host. A rejected write leaves the prior settings intact.
+function changePreferences(changes){
+    const next={...prefs,...changes};
+    if(!save('preferences',next))return false;
+    Object.assign(prefs,changes);
     chromePrefs();
-    if(key==='memory') send('memory',{index:value});
-    if(pane==='custom'||pane==='tools'||pane==='memory')drawPane();
-    if(key==='startup') saveSession();
-    if(key==='fullurl'&&!editing)addressUI();
+    if('memory' in changes)send('memory',{index:prefs.memory});
+    if(pane==='custom'||pane==='tools'||pane==='memory'){
+        const buttons=[...$('content').querySelectorAll('button')];
+        const slot=buttons.indexOf(document.activeElement);
+        drawPane();
+        if(slot>=0)$('content').querySelectorAll('button')[slot]?.focus({preventScroll:true});
+    }
+    if('startup' in changes||'saveHistory' in changes)saveSession();
+    if('fullurl' in changes&&!editing)addressUI();
+    return true;
 }
 function drawLinks(){
     $('shortcuts').innerHTML=shortcuts.map(([name,url,brand],i)=>`<div class="quick" data-link="${i}" title="${esc(url)}">
@@ -80,8 +98,8 @@ function drawTabs(){
         const logo=t.sleeping?icon('Moon'):t.busy?'<i class="spin"></i>':t.icon?`<img src="${esc(t.icon)}" alt="">`:t.url?icon("Globe"):'<img src="mark.png" alt="">';
         return `<div class="tab ${t.id===state.active?'active':''} ${t.sleeping?'asleep':''}" role="tab" tabindex="${t.id===state.active?0:-1}" aria-label="${esc(t.title)}" aria-selected="${t.id===state.active}" draggable="true" data-tab="${t.id}" title="${t.sleeping?'Sleeping · ':''}${esc(t.title)}">
             ${logo}${t.hidden?`<span class="private-icon">${icon('EyeOff')}</span>`:''}<b dir="auto">${esc(t.hidden&&!t.url&&!sections.has(t.id)?'Private tab':t.title)}</b>
-            ${t.muted||t.audio?`<button data-cmd="mute" title="${t.muted?'Unmute':'Mute'}">${icon(t.muted?'VolumeX':'Volume2')}</button>`:''}
-            <button data-cmd="close" title="Close tab (Ctrl+W)">${icon('X')}</button>
+            ${t.muted||t.audio?`<button data-cmd="mute" title="${t.muted?'Unmute':'Mute'}" aria-label="${t.muted?'Unmute':'Mute'} ${esc(t.title)}">${icon(t.muted?'VolumeX':'Volume2')}</button>`:''}
+            <button data-cmd="close" title="Close tab (Ctrl+W)" aria-label="Close tab ${esc(t.title)}">${icon('X')}</button>
         </div>`;
     }).join('');
     $('tabs').querySelector('.active')?.scrollIntoView({block:'nearest',inline:'nearest'});
@@ -91,12 +109,18 @@ function mark(){
     const star=$('star'),saved=!!active.url&&bookmarks.some(b=>b.url===active.url);
     star.classList.toggle('saved',saved);
     star.disabled=!active.url;
-    star.title=saved?'Remove bookmark (Ctrl+D)':'Bookmark this page (Ctrl+D)';
+    const action=saved?'Remove bookmark':'Bookmark this page';
+    star.title=action+' (Ctrl+D)';
+    if($('share-bookmark-label'))$('share-bookmark-label').textContent=action;
     star.setAttribute('aria-label',star.title);
     star.setAttribute('aria-pressed',String(saved));
 }
 function render(next){
     const initial=!active.id, changed = active.id!==next.active, resized = state.full!==next.full;
+    const filterChanged=state.rules!==next.rules||state.updating!==next.updating;
+    const memoryChanged=pane==='memory'&&(state.memory!==next.memory||state.tabs.length!==next.tabs.length||
+        next.tabs.some((tab,i)=>tab.sleeping!==state.tabs[i].sleeping||tab.sleeping&&
+            (tab.id!==state.tabs[i].id||tab.title!==state.tabs[i].title)));
     const tabCount=state.tabs.length;
     const old=state.tabs.map(t=>t.url).join(' ');
     state=next;active=state.tabs.find(t=>t.id===state.active);
@@ -121,13 +145,15 @@ function render(next){
     else if(!initial&&old!==state.tabs.map(t=>t.url).join(' '))saveSession();
     $('start').hidden=!!active.url;
     document.querySelector('#toolbar [data-pane=audio]').classList.toggle('boost',state.gain!==100);
-    document.querySelector('#toolbar [data-pane=audio]').title='Tab volume · '+state.gain+'%';
+    const audioButton=document.querySelector('#toolbar [data-pane=audio]');
+    audioButton.title='Tab volume · '+state.gain+'%';
+    audioButton.setAttribute('aria-label',audioButton.title);
     $('private').hidden=!active.hidden;
     document.body.classList.toggle('is-private',active.hidden);
     $('private').title=state.privateWindow?'Private window':'Private tab';
     $('open-private').hidden=active.hidden;
     $('search').placeholder=active.hidden?'Search privately or enter a URL':'Search with '+prefs.engine+' or enter a URL';
-    $('url').placeholder=active.hidden?'Search privately or enter web address':'Search or enter web address';
+    updateAddressHint();
     $('back').disabled=!next.back&&!document.body.classList.contains('downloads-wide');
     $('forward').disabled=!next.forward;
     $('reload').disabled=!active.url;
@@ -143,6 +169,7 @@ function render(next){
     $('protect').classList.toggle('off',!next.enabled);
     $('count').textContent=next.hits>0?(next.hits>999?'999+':next.hits):'';
     $('protect').title=next.enabled?`WebX Guard · ${next.hits} blocked on this page`:'WebX Guard is off for this site';
+    $('protect').setAttribute('aria-label',active.url?$('protect').title:'WebX Guard');
     $('maximize').innerHTML=icon(state.maximized?'Copy':'Square');
     $('maximize').title=state.maximized?'Restore':'Maximize';
     // Site WebViews fill the native window over this shell. Keep its toolbar
@@ -150,23 +177,27 @@ function render(next){
     document.body.classList.toggle('full',state.full&&!active.url);
     drawTabs();mark();
     if(pane==='settings'){syncSettings();addressUI()}
-    if(pane==='memory'||pane==='filters'||(pane==='tasks'&&tabCount!==state.tabs.length))drawPane();
+    if(memoryChanged||pane==='filters'&&filterChanged||pane==='tasks'&&tabCount!==state.tabs.length)drawPane();
+    if(pane==='hub')syncGuardSummary();
     if(pane==='tabsearch'&&tabCount!==state.tabs.length)$('tabfilter').oninput();
     if(pane==='guard'){
         const key=JSON.stringify([state.enabled,state.rules,state.hits,state.updating,state.host,state.domains,state.options]);
         if(lastGuard!==key){lastGuard=key;drawPane()}
     }
-    if(pane==='hub'&&$('zoom')) $('zoom').textContent=state.zoom+'%';
+    if(changed||!active.url||pane==='hub')syncZoom();
     if(state.full&&pane)show('');
     if(changed||resized) layout();
 }
 function star(){
     if(!active.url||pane==='settings') return;
     const found=bookmarks.findIndex(b=>b.url===active.url);
-    if(found===-1){
-        bookmarks.unshift({title:active.title,url:active.url});toast('Bookmark saved');
-    }else{bookmarks.splice(found,1);toast('Bookmark removed')}
-    save('bookmarks',bookmarks);mark();
+    const next=bookmarks.slice();
+    if(found===-1)next.unshift({title:active.title,url:active.url});
+    else next.splice(found,1);
+    if(!save('bookmarks',next))return;
+    bookmarks=next;
+    mark();
+    toast(found===-1?'Bookmark saved':'Bookmark removed');
     if(pane==='bookmarks') drawPane();
 }
 function focusAddress(){
@@ -209,6 +240,7 @@ function show(name,switching=false){
         lastTabs='';drawTabs();
         $('url').value=displayAddress(active.url);
         $('protocol').innerHTML=icon('Search');$('protocol').title='Search';
+        $('protocol').setAttribute('aria-label',$('protocol').title);
         $('back').disabled=!state.back;$('forward').disabled=!state.forward;$('reload').disabled=!active.url;
     }
     pane=name;
@@ -219,18 +251,23 @@ function show(name,switching=false){
     document.body.classList.toggle('catalogOpen',name==='settings');
     document.body.classList.toggle('floating',!active.url&&['hub','audio','guard'].includes(name));
     if(!name)$('content').replaceChildren();
-    for(const b of document.querySelectorAll('header [data-pane]')) b.classList.toggle('chosen',b.dataset.pane===name);
+    for(const b of document.querySelectorAll('header [data-pane]')){
+        b.classList.toggle('chosen',b.dataset.pane===name);
+        b.setAttribute('aria-expanded',String(b.dataset.pane===name));
+    }
+    $('brand').setAttribute('aria-expanded',String(name==='hub'));
     if(pane){
         const [glyph,title]=panes[pane];
         $('paneltitle').innerHTML=icon(glyph)+title;
         $('content').scrollTop=0;
         drawPane();
+        if(name==='hub')$('content').querySelector('.guardlink')?.focus({preventScroll:true});
     }
     layout();
 }
 const item=(sym,text,attr,hint='')=>`<button class="item" ${attr}>${icon(sym)}${text}<small>${hint}</small></button>`;
 const toggle=(text,key,checked)=>`<div class="line"><b>${esc(text)}</b><button class="switch" role="switch" aria-label="${esc(text)}" aria-checked="${!!checked}" data-toggle="${key}"></button></div>`;
-const choices=(key,list)=>`<div class="choices">${list.map(([label,value,sym])=>`<button class="${prefs[key]===value?'selected ':''}${key==='wall'?'swatch':''}" data-key="${key}" data-value="${value}">${sym?icon(sym):''}<span>${label}</span></button>`).join('')}</div>`;
+const choices=(key,list)=>`<div class="choices">${list.map(([label,value,sym])=>`<button class="${prefs[key]===value?'selected ':''}${key==='wall'?'swatch':''}" data-key="${key}" data-value="${value}" aria-pressed="${prefs[key]===value}">${sym?icon(sym):''}<span>${label}</span></button>`).join('')}</div>`;
 const empty=(glyph,label,body)=>`<div class="empty">${icon(glyph)}<b>${esc(label)}</b><p>${esc(body)}</p></div>`;
 
 function drawPane(){
@@ -281,14 +318,15 @@ function drawPane(){
     case 'siteinfo':drawSiteInfo(box);break;
     case 'shortcut':
         const [name,url]=shortcuts[edit]||['',''];
+        shortcutOriginal=shortcuts[edit]?.slice()||null;
         box.innerHTML=`<label for="label">Name</label><input id="label" class="field" maxlength="36" value="${esc(name)}" placeholder="Example">
             <label for="link">Web address</label><input id="link" class="field" maxlength="4096" placeholder="example.com" value="${esc(url)}" spellcheck="false">
-            <p id="error"></p>
+            <p id="error" role="alert"></p>
             <button id="save" class="primary">Save shortcut</button>
             ${edit>=0?'<button id="remove" class="secondary">Remove shortcut</button>':''}`;
         $('label').focus();
         $('save').onclick=saveLink;
-        if($('remove')) $('remove').onclick=()=>{shortcuts.splice(edit,1);commitLinks()};
+        if($('remove')) $('remove').onclick=()=>commitLinks(null);
         break;
 
     }
@@ -298,18 +336,36 @@ function drawPane(){
     }
     box.scrollTop=scroll;
 }
-function commitLinks(){save('shortcuts',shortcuts);drawLinks();show('')}
+function commitLinks(value){
+    const next=read('shortcuts',defaults).slice();
+    if(shortcutOriginal){
+        const index=next.findIndex(([name,url])=>name===shortcutOriginal[0]&&url===shortcutOriginal[1]);
+        if(index<0){
+            $('error').textContent='This shortcut changed in another window. Close the editor and try again.';
+            return;
+        }
+        if(value)next[index]=value;
+        else next.splice(index,1);
+    }else{
+        if(next.length>=10){$('error').textContent='Remove a shortcut before adding another.';return}
+        next.push(value);
+    }
+    if(!save('shortcuts',next))return;
+    shortcuts=next;
+    drawLinks();
+    show('');
+}
 function saveLink(){
     try{
         const label=$('label').value.trim(),raw=$('link').value.trim();
         if(!raw||!label) throw Error();
         const target=new URL(/^https?:\/\//i.test(raw)?raw:'https://'+raw);
         if(target.username||target.password||!/^https?:$/.test(target.protocol)||/^(javascript|file|data|about):/i.test(raw)) throw Error();
-        const old=shortcuts[edit];
-        shortcuts[edit<0?shortcuts.length:edit]=[label,target.href,old&&new URL(old[1]).host===target.host?old[2]:''];
-        commitLinks();
+        const old=shortcutOriginal;
+        commitLinks([label,target.href,old&&new URL(old[1]).host===target.host?old[2]:'']);
     }catch{$('error').textContent='Enter a name and a valid HTTP or HTTPS address.'}
 }
+const historyDay=new Intl.DateTimeFormat([],{weekday:'short',month:'short',day:'numeric'});
 function drawResults(){
     if(!$('filter')||!$('results'))return;
     const isBook=pane==='bookmarks', rows=isBook?bookmarks:historyLog;
@@ -317,14 +373,15 @@ function drawResults(){
     let date='',html='';
     rows.forEach((row,i)=>{
         if(query&&!`${row.title} ${row.url}`.toLowerCase().includes(query)) return;
-        const day=isBook?'':new Date(row.at).toLocaleDateString([],{weekday:'short',month:'short',day:'numeric'});
+        const day=isBook||!Number.isFinite(row.at)?'':historyDay.format(row.at);
         if(day!==date){html+=`<h3>${esc(day)}</h3>`;date=day}
         html+=`<div class="record"><button class="item" data-visit="${i}" title="${esc(row.url)}">${icon(isBook?'Star':'Globe')}
             <span class="ell" dir="auto">${esc(row.title||row.url)}<small dir="ltr">${esc(row.url)}</small></span></button>
-            ${isBook?`<button class="btn" title="Edit bookmark" data-rename="${i}">${icon('Pencil')}</button>`:''}
-            <button class="btn" title="Remove" data-remove="${i}">${icon('X')}</button></div>`;
+            ${isBook?`<button class="btn" title="Edit bookmark" aria-label="Edit bookmark ${esc(row.title||row.url)}" data-rename="${i}">${icon('Pencil')}</button>`:''}
+            <button class="btn" title="Remove" aria-label="Remove ${isBook?'bookmark':'visit'} ${esc(row.title||row.url)}" data-remove="${i}">${icon('X')}</button></div>`;
     });
-    $('results').innerHTML=html|| (query?empty('Search','No results','Try another search.'):isBook?empty('Star','No bookmarks yet','Click the star in the address bar to save a page.'):empty('History','No recent pages','Pages you visit in regular tabs will appear here.'));
+    const hint=prefs.saveHistory?'Pages you visit in regular tabs will appear here.':'Turn on Save browsing history in Privacy and security to record new visits.';
+    $('results').innerHTML=html|| (query?empty('Search','No results','Try another search.'):isBook?empty('Star','No bookmarks yet','Click the star in the address bar to save a page.'):empty('History',prefs.saveHistory?'No recent pages':'History is off',hint));
 }
 
 
@@ -352,15 +409,20 @@ document.addEventListener('click',event=>{
     else if(d.key) change(d.key,d.key==='wall'?d.value:d.key==='memory'?+d.value:d.value==='true');
     else if(d.wake){show('');send('select',{id:+d.wake})}
     else if(d.end) send('close',{id:+d.end});
-    else if(d.zoom!==undefined) send('zoom',{index:+d.zoom});
+    else if(d.zoom!==undefined) send('zoom',{id:active.id,index:+d.zoom});
     else if(d.engine){change('engine',d.engine);$('search').focus()}
     else if(d.edit!==undefined){edit=+d.edit;show('shortcut')}
     else if(d.rename!==undefined) editBookmark(+d.rename);
     else if(d.link!==undefined) followLink(shortcuts[+d.link][1],event);
     else if(d.visit!==undefined) followLink((pane==='history'?historyLog:bookmarks)[+d.visit].url,event);
     else if(d.remove!==undefined){
-        const list=pane==='history'?historyLog:bookmarks;
-        list.splice(+d.remove,1); save(pane,list); drawResults();mark();
+        const list=(pane==='history'?historyLog:bookmarks).slice();
+        list.splice(+d.remove,1);
+        if(!save(pane,list))return;
+        if(pane==='history')historyLog=list;else bookmarks=list;
+        drawResults();mark();
+        const rows=$('results').querySelectorAll('[data-visit]');
+        (rows[+d.remove]||rows[rows.length-1]||$('filter')).focus();
     }
 });
 $('brand').onclick=()=>show(pane==='hub'?'':'hub');
@@ -377,11 +439,20 @@ $('protocol').onclick=()=>active.url && pane!=='settings'?show(pane==='siteinfo'
 $('start').addEventListener('click',e=>{
     if(e.target===$('start')||e.target===$('center')) show('');
 });
+$('start').addEventListener('wheel',e=>{
+    if(!e.ctrlKey||!e.deltaY||active.url)return;
+    e.preventDefault();
+    send('zoom',{id:active.id,index:e.deltaY<0?1:-1});
+},{passive:false});
 document.addEventListener('keydown',e=>{
     if(e.key==='Escape'){
         if(!$('engines').hidden) $('engines').hidden=true;
         else if(pane==='settings')closeSettings();
-        else if(pane) show('');
+        else if(pane){
+            const owner=document.querySelector('header [data-pane].chosen');
+            show('');
+            owner?.focus({preventScroll:true});
+        }
         else if(e.target===$('url')){$('url').blur();send('focus')}
         else if(e.target===$('search')) $('search').blur();
         return;
@@ -439,7 +510,12 @@ window.chrome.webview.addEventListener('message',({data:m})=>{
         case 'folder':change('folder',m.path);if($('foldername'))$('foldername').textContent=m.path;break;
         case 'edit':editText(m.action,m.text);break;
         case 'stats':
-            for(const t of m.items) if($('mem'+t.id))$('mem'+t.id).textContent=t.bytes?Math.round(t.bytes/1048576)+' MiB':'Start page';
+            if(pane!=='tasks')break;
+            for(const t of m.items){
+                const tab=state.tabs.find(x=>x.id===t.id),label=$('mem'+t.id);
+                if(tab&&label)label.textContent=t.bytes?Math.round(t.bytes/1048576)+' MiB':
+                    sections.has(t.id)?'Settings':!tab.url?'New tab':tab.sleeping?'Sleeping':'Memory unavailable';
+            }
             break;
         case 'key':
             if(m.action==='settingsBack')seekSettings(-1);
@@ -471,6 +547,10 @@ window.chrome.webview.addEventListener('message',({data:m})=>{
 });
 clock();setInterval(clock,10000);
 new ResizeObserver(layout).observe($('surface'));
+new ResizeObserver(([entry])=>{
+    shortAddress=entry.contentRect.width<245;
+    updateAddressHint();
+}).observe($('url'));
 window.addEventListener('resize',layout);
 document.addEventListener('DOMContentLoaded',()=>{
     send('ready',{index:prefs.memory});chromePrefs();drawLinks();

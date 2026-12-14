@@ -126,5 +126,32 @@ internal class Shortcuts
         await Click("#save");
         await Click("#shortcuts .quick:nth-child(6) .tile");
         Navigation("New shortcut","navigate","https://demo.test/");
+        await page.ExecuteScriptAsync("edit=5;show('shortcut');$('label').value='Renamed'");
+        Check(await page.ExecuteScriptAsync(@"(()=>{
+            const original=Storage.prototype.setItem,name=prefs.profileName;
+            Storage.prototype.setItem=()=>{throw Error('Quota')};
+            try{
+                saveLink();
+                return pane==='shortcut'&&shortcuts[5][0]==='Demo'&&$('label').value==='Renamed'
+                    &&!changePreferences({profileName:'Not saved'})&&prefs.profileName===name;
+            }finally{Storage.prototype.setItem=original}
+        })()")=="true","A failed save leaves the editor open and preferences intact");
+        Check(await page.ExecuteScriptAsync(@"(()=>{
+            save('shortcuts',shortcuts.slice().reverse());
+            dispatchEvent(new StorageEvent('storage',{key:'shortcuts'}));
+            saveLink();
+            return shortcuts[0][0]==='Renamed'&&shortcuts[5][0]==='GitHub';
+        })()")=="true","An edit follows its shortcut across a window reorder");
+        Check(await page.ExecuteScriptAsync(@"(()=>{
+            edit=0;show('shortcut');save('shortcuts',shortcuts.slice(1));
+            dispatchEvent(new StorageEvent('storage',{key:'shortcuts'}));
+            $('remove').click();
+            return pane==='shortcut'&&$('error').textContent.includes('another window')
+                &&shortcuts.length===5&&read('shortcuts',[]).length===5;
+        })()")=="true","A stale remove cannot delete a different shortcut");
+        Check(await page.ExecuteScriptAsync(@"(()=>{
+            prefs.saveHistory=false;historyLog=[];show('history');
+            return $('results').textContent.includes('History is off');
+        })()")=="true","An empty history with saving off explains how to enable it");
     }
 }

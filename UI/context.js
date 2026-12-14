@@ -97,8 +97,17 @@ window.chrome.webview.addEventListener('message',({data:m})=>{
     if(pane==='history'&&!active.hidden)drawResults();
 });
 window.addEventListener('storage',e=>{
-    if(e.key==='preferences'){Object.assign(prefs,read('preferences',{}));chromePrefs();send('memory',{index:prefs.memory})}
-    if(e.key==='bookmarks'){bookmarks=read('bookmarks',[]);mark()}
+    if(e.key==='preferences'){
+        Object.assign(prefs,read('preferences',{}));
+        chromePrefs();send('memory',{index:prefs.memory});
+        if(pane==='settings')syncSettings();
+        if(pane==='history'&&!active.hidden)drawResults();
+    }
+    if(e.key==='bookmarks'){
+        bookmarks=read('bookmarks',[]);
+        mark();
+        if(pane==='bookmarks')refreshBookmarkResults();
+    }
     if(e.key==='history'){
         historyLog=read('history',[]);
         if(pane==='history'&&!active.hidden)drawResults();

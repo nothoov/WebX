@@ -1,8 +1,8 @@
 # Opt in on Windows after build.ps1 has populated its cache. No SDK download.
 # .\Tests\NativeDownloads.ps1 [-CacheDir <build.ps1 cache>]
-param([string]$CacheDir = "$PSScriptRoot\..\.build", [switch]$Chunked, [switch]$Queue, [switch]$GoFile, [switch]$YouTube)
+param([string]$CacheDir = "$PSScriptRoot\..\.build", [switch]$Chunked, [switch]$Queue, [switch]$GoFile, [switch]$YouTube, [switch]$Zoom)
 $ErrorActionPreference = 'Stop'
-$suite = if ($Chunked) { 'ChunkedDownloads' } elseif ($Queue) { 'DownloadQueueTests' } elseif ($GoFile) { 'GoFileDownloads' } elseif ($YouTube) { 'YouTubeGuard' } else { 'NativeDownloads' }
+$suite = if ($Chunked) { 'ChunkedDownloads' } elseif ($Queue) { 'DownloadQueueTests' } elseif ($GoFile) { 'GoFileDownloads' } elseif ($YouTube) { 'YouTubeGuard' } elseif ($Zoom) { 'Zoom' } else { 'NativeDownloads' }
 $root = (Get-Item -LiteralPath "$PSScriptRoot\..").FullName
 $cache = (Get-Item -LiteralPath $CacheDir).FullName
 $build = Get-Content -LiteralPath "$root\build.ps1" -Raw

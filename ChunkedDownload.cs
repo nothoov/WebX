@@ -31,7 +31,7 @@ namespace WebX
         {
             var request=(HttpWebRequest)WebRequest.Create(url);
             request.Method="GET";
-            request.UserAgent="WebX/0.2.2";
+            request.UserAgent="WebX/0.2.3";
             request.Timeout=request.ReadWriteTimeout=30000;
             request.AllowAutoRedirect=false;
             request.UseDefaultCredentials=false;

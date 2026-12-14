@@ -24,6 +24,7 @@ function addressUI(){
         $('protocol').innerHTML='<img src="mark.png" width="17" alt="WebX">';
         $('star').disabled=true;
         $('protocol').title='WebX settings';
+        $('protocol').setAttribute('aria-label',$('protocol').title);
     }
     if(!editing)$('url').value=displayAddress(currentAddress());
 }
@@ -146,11 +147,9 @@ function bindExtendedSettings(){
     $('option-cancel').onclick=()=>$('resetcheck').hidden=true;
     $('option-confirm').onclick=()=>{
         const {profileName,profileIcon}=prefs;
-        Object.assign(prefs,initialPrefs,{profileName,profileIcon,startUrl:''});
-        save('preferences',prefs);
-        localStorage.removeItem('session');
+        if(!changePreferences({...initialPrefs,profileName,profileIcon,startUrl:''}))return;
         if(state.hardwareAcceleration === false)send('acceleration',{index:1});
-        chromePrefs();send('memory',{index:0});drawPane();toast('WebX preferences reset');
+        drawPane();toast('WebX preferences reset');
     };
 }
 

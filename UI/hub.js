@@ -2,7 +2,7 @@
 
 function volumeBox(){
     return `<div class="sound">
-        <div class="line">${icon('AudioLines')}<b>Tab volume</b>
+        <div class="line">${icon('AudioLines')}<b><span>Tab volume</span><span>Volume</span></b>
             <button id="level" aria-label="Reset tab volume to 100%" title="Reset to 100%">${state.gain}%</button>
         </div>
         <input type="range" id="gain" min="0" max="300" step="5" value="${state.gain}" aria-label="Tab volume" list="steps">
@@ -28,14 +28,38 @@ function linkGain(){
     $('level').onclick=()=>{slider.value=100;slider.oninput();slider.onchange()};
 }
 
+function syncZoom(){
+    const value=state.zoom||100;
+    if(!active.url)$('start').style.zoom=String(value/100);
+    const reset=$('zoom');
+    if(!reset)return;
+    const label=value+'%';
+    if(reset.textContent!==label){
+        reset.textContent=label;
+        reset.setAttribute('aria-label','Zoom '+label+', reset to 100%');
+    }
+    const row=reset.parentNode;
+    row.querySelector('[data-zoom="-1"]').disabled=value<=(active.url?30:50);
+    row.querySelector('[data-zoom="1"]').disabled=value>=(active.url?400:200);
+}
+
+function syncGuardSummary(){
+    const label=$('hub-guard-summary');
+    if(!label)return;
+    const value=!state.enabled?'Paused':!active.url?'Ready':state.options?.ads===0?'Ads allowed':
+        state.hits?state.hits.toLocaleString()+' blocked':'Active';
+    if(label.textContent!==value)label.textContent=value;
+    label.closest('button').classList.toggle('paused',!state.enabled);
+}
+
 function drawHub(box){
     const grid=(name,label,attr,title)=>`<button ${attr} title="${title}">${icon(name)}<span>${label}</span></button>`;
-    const available=active.url?'':'disabled';
     box.innerHTML=`
+        <div id="hub-commands">
         <button id="update-notice" hidden>${icon('Download')}Update available${icon('ChevronRight')}</button>
         <button class="guardlink ${state.enabled?'':'paused'}" data-pane="guard">
             ${icon(state.enabled?'ShieldCheck':'ShieldOff')}<b>WebX Guard</b>
-            <span>${!state.enabled?'Paused':state.hits?state.hits.toLocaleString()+' blocked':active.url?'Active':'Ready'}</span>${icon('ChevronRight')}
+            <span id="hub-guard-summary"></span>${icon('ChevronRight')}
         </button>
         <div class="quickgrid" role="group" aria-label="Quick actions">
           ${grid('Plus',active.hidden?'Private tab':'New tab','data-cmd="new"','New tab (Ctrl+T)')}
@@ -47,22 +71,25 @@ function drawHub(box){
         </div>
         <div class="view-controls">
           ${volumeBox()}
-          <div class="line zoomline">${icon('Search')}<b>Zoom</b>
-            <button class="btn" data-zoom="-1" title="Zoom out" ${available}>${icon('Minus')}</button>
-            <button id="zoom" data-zoom="0" title="Reset zoom" ${available}>${state.zoom}%</button>
-            <button class="btn" data-zoom="1" title="Zoom in" ${available}>${icon('Plus')}</button>
-            <button class="btn" data-cmd="full" title="Full screen (F11)">${icon('Maximize')}</button>
+          <div class="line zoomline" role="group" aria-label="Page zoom and full screen">${icon('Search')}<b>Zoom</b>
+            <button class="btn" data-zoom="-1" aria-label="Zoom out" title="Zoom out (Ctrl+-)">${icon('Minus')}</button>
+            <button id="zoom" data-zoom="0" aria-live="polite" title="Reset zoom to 100% (Ctrl+0)"></button>
+            <button class="btn" data-zoom="1" aria-label="Zoom in" title="Zoom in (Ctrl++)">${icon('Plus')}</button>
+            <button class="btn" data-cmd="full" aria-label="Full screen" title="Full screen (F11)">${icon('Maximize')}</button>
           </div>
         </div>
         ${active.url?item('Search','Find in page','data-cmd="find"','Ctrl+F')+item('Printer','Print','data-cmd="print"','Ctrl+P')+item('Share2','Save and share','data-pane="share"',icon('ChevronRight'))+'<hr>':''}
         ${item('Gauge','Memory saver','data-pane="memory"',['Off','Balanced','Maximum'][prefs.memory])}
         ${item('Eraser','Delete browsing data','data-pane="erase"','Ctrl+Shift+Del')}
         ${item('SlidersHorizontal','More tools','data-pane="tools"',icon('ChevronRight'))}
+        </div>
         <div class="hubfoot">
             ${item('Settings','Settings','data-pane="settings"')}
             <button title="Close this WebX window" data-cmd="quit">Exit</button>
         </div>`;
     linkGain();
+    syncZoom();
+    syncGuardSummary();
 }
 
 // New requests should change the count without interrupting a focused switch or dropdown.
@@ -83,7 +110,7 @@ function guardPane(box){
         <div id="guard-site" class="${state.enabled?'':'paused'}">
             <div class="guardhead">
                 <span>${active.icon?`<img alt="" width="23" src="${esc(active.icon)}">`:icon('Globe')}</span>
-                <div class="ell"><b class="ell" dir="ltr" title="${esc(state.host)}">${esc(state.host)}</b><small>${state.enabled?'Protection on':'Protection paused'}</small></div>
+                <div class="ell"><b class="ell" dir="ltr" title="${esc(state.host)}">${esc(state.host)}</b><small>${!state.enabled?'Protection paused':o.ads===0?'Ads and trackers allowed':'Protection on'}</small></div>
                 <button class="switch" role="switch" data-toggle="guard" aria-label="WebX Guard on this site" aria-checked="${state.enabled}"></button>
             </div>
             <div class="guardstat">${icon(state.enabled?'ShieldCheck':'ShieldOff')}<strong id="guard-count"></strong><span id="guard-label"></span></div>
@@ -102,7 +129,7 @@ function guardPane(box){
           <button data-pane="filters">${icon('ListFilter')}Filter lists</button>
           <button id="guard-settings" data-pane="settings">${icon('Settings')}Settings</button>
         </div>
-        <details id="guard-domains" hidden><summary>Blocked domains ${icon('ChevronDown')}</summary><div id="guard-list"></div></details>`;
+        <details id="guard-domains" hidden><summary>Sources of blocked requests ${icon('ChevronDown')}</summary><div id="guard-list"></div></details>`;
     if(site){
         $('guard-site').dataset.controls=controls;
         updateGuardCount();
@@ -147,7 +174,8 @@ function extraPane(box){
     case 'emoji':emojiPicker(box);break;
     case 'audio':drawAudio(box);break;
     case 'share':
-        box.innerHTML=item('Save','Save page as…','data-cmd="save"','Ctrl+S')+item('Copy','Copy link','data-cmd="copyUrl"')+item('Link','Copy clean link','id="clean"')+item('Star','Bookmark this page','id="savestar"');
+        box.innerHTML=item('Save','Save page as…','data-cmd="save"','Ctrl+S')+item('Copy','Copy link','data-cmd="copyUrl"')+item('Link','Copy clean link','id="clean"')+item('Star','<span id="share-bookmark-label"></span>','id="savestar"','Ctrl+D');
+        mark();
         $('clean').onclick=()=>{send('copyClean',{value:active.url});show('')};
         $('savestar').onclick=star;break;
     case 'tools':
@@ -183,7 +211,7 @@ function extraPane(box){
                 (t.title+' '+t.url).toLowerCase().includes(q));
             $('tablist').innerHTML=matches.map(t=>`<div class="record">
                 <button class="item" data-wake="${t.id}">${icon(t.hidden?'EyeOff':t.sleeping?'Moon':'Globe')}
-                    <span class="ell">${esc(t.title)}<small id="mem${t.id}">${tasks?(t.url?'…':'Start page'):esc(t.url)}</small></span>
+                    <span class="ell">${esc(t.title)}<small id="mem${t.id}">${tasks?'…':esc(t.url)}</small></span>
                 </button><button class="btn" data-end="${t.id}" title="Close tab">${icon('X')}</button>
                 </div>`).join('')||'<p>No matching tabs</p>';
         }
@@ -209,8 +237,8 @@ function extraPane(box){
         list();break;
     }
     case 'filters':
-        box.innerHTML=`<h3>Domain list</h3><div class="guardstat"><span>HaGeZi Multi NORMAL<br>${state.rules.toLocaleString()} domains</span></div>
-        <p>WebX checks requests locally. YouTube player filters update with WebX. Some ads may still appear.</p>
+        box.innerHTML=`<h3>Domain list</h3><div class="guardstat">${icon('ListFilter')}<span>HaGeZi Multi NORMAL<br>${state.rules.toLocaleString()} domains</span></div>
+        <p>WebX checks requests on this device. Updating downloads the latest domain list from GitHub.</p>
         <button class="primary" data-cmd="update" ${state.updating?'disabled':''}>${state.updating?'Updating…':'Update filter list'}</button><hr>${item('ShieldCheck','WebX Guard','data-pane="guard"')}`;break;
     case 'erase':
         box.innerHTML=`<p>Choose what to clear from regular browsing. This affects all sites.</p>

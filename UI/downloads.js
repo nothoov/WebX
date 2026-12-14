@@ -221,7 +221,10 @@ function updateDownloadRow(row,file){
     const button=(action,label,symbol)=>`<button data-download="${action}" title="${label}" aria-label="${label}">${symbol||label}</button>`;
     const share=file.share&&goFileShare(file.shareUrl||'');
     const resolve=share&&file.resolve;
-    if(row.dataset.status!==status||row.dataset.share!==(share||'')||row.dataset.resolve!==String(!!resolve)){
+    const progress=running||pending&&total>0;
+    if(row.dataset.status!==status||row.dataset.share!==(share||'')||row.dataset.resolve!==String(!!resolve)||
+            row.dataset.progress!==String(progress)){
+        row.dataset.progress=String(progress);
         row.dataset.status=status;
         row.dataset.share=share||'';
         row.dataset.resolve=String(!!resolve);
@@ -233,7 +236,7 @@ function updateDownloadRow(row,file){
         row.innerHTML=`<div class="dl-main"><span>${icon(glyph)}</span>
             <div class="dl-label"><b dir="ltr"><bdi></bdi><span></span></b><small dir="ltr"></small></div>
             <div class="dl-actions">${primary}${secondary}</div></div>
-            ${running||pending&&total>0?'<progress max="100" aria-label="Download progress"></progress>':''}
+            ${progress?'<progress max="100" aria-label="Download progress"></progress>':''}
             <div class="dl-info"></div>
             ${share?`<div class="dl-share-actions">
                 ${resolve?`<button data-share-action="review" data-url="${esc(share)}">Review files</button>`:''}

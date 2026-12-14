@@ -48,7 +48,7 @@ namespace WebX
             public string PlayerFilter;
             public int PlayerFilterRevision;
             public DateTime HiddenAt = DateTime.UtcNow;
-            public int Gain = 100;
+            public int Gain = 100, HomeZoom = 100;
             public int Hits;
             public ulong Navigation;
             public readonly HashSet<string> Domains = new HashSet<string>();
@@ -287,7 +287,7 @@ namespace WebX
                 back = a.View != null || a.Prev != null, forward = a.Next != null || (a.Core != null && a.Core.CanGoForward),
                 host = Protection.Host(a.Url), enabled = guard.Enabled(Protection.Host(a.Url), a.Private),
                 hits = a.Hits, domains = a.Domains.Take(60).ToArray(), rules = guard.Count, updating = guard.Updating,
-                zoom = a.Core == null ? 100 : (int)Math.Round(a.View.ZoomFactor * 100),
+                zoom = CurrentZoom(a),
                 memory = mode, maximized = WindowState == FormWindowState.Maximized, full
             });
         }

@@ -128,8 +128,7 @@ function bindProfile() {
         e.preventDefault();
         const name = profilePreferences({profileName:field.value}).profileName;
         if (!name) { field.focus(); toast('Enter a name without angle brackets or control characters.'); return; }
-        change('profileIcon',avatar.textContent);
-        change('profileName',name);
+        if(!changePreferences({profileIcon:avatar.textContent,profileName:name}))return;
         field.value = name;
         toast('Profile saved');
     };
@@ -181,7 +180,10 @@ function bindProfile() {
             mark();
         }
         if (settings.checked) {
-            for (const [k,v] of Object.entries(pending.settings)) if (prefs[k] !== v) change(k,v);
+            if(!changePreferences(pending.settings)){
+                if(links.checked)toast('Bookmarks imported. WebX couldn’t save the settings.');
+                return;
+            }
             resetForm();
             $('wx-start').value = prefs.startup || 'new';
             $('wx-site').value = prefs.startUrl || '';

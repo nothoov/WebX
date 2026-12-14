@@ -96,9 +96,27 @@ namespace WebX {
                 var unreviewed=reopened.transfers.Single(f=>f.Direct.Name=="Example2");
                 reopened.TransferAction(unreviewed,"resume");
                 Assert(unreviewed.Direct.ShareId=="" && unreviewed.Status=="queued","Legacy GoFile pages require review before starting");
+                Assert(unreviewed.NeedsShareReview,"Legacy page offers review");
                 foreach(var t in reopened.transfers)StopDirect(t,true);
+                Assert(!unreviewed.NeedsShareReview,"Canceled GoFile page no longer asks for review");
                 reopened.SaveDownloadQueue();
                 reopened.CloseDownloadQueue();
+                var recent=Mock(true);
+                var waiting=recent.AddSample("waiting");
+                for(int i=0;i<80;i++){
+                    recent.AddSample("normal"+i).Status="done";
+                    recent.AddSample("private"+i,true).Status="done";
+                }
+                recent.TrimFinishedDownloads();
+                var latest=recent.AddSample("latest");
+                latest.Status="done";
+                var native=new Transfer{Status="done",Private=true};
+                recent.transfers.Insert(0,native);
+                recent.TrimFinishedDownloads();
+                Assert(recent.transfers.Count==161 && recent.transfers.Contains(latest) &&
+                    recent.transfers.Contains(native) && recent.transfers.Contains(waiting) &&
+                    !recent.transfers.Any(f=>f.Direct!=null && (f.Direct.Name=="normal0"||f.Direct.Name=="private0")),
+                    "Keep 80 most recent finished files per profile regardless of insertion order");
                 var invalid=Path.Combine(QueueDirectory(),Guid.NewGuid().ToString("N")+".queue");
                 File.WriteAllText(invalid,"bad encrypted data");
                 Assert(Mock().transfers.Count==0,"Malformed ciphertext ignored");
