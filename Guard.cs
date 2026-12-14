@@ -156,6 +156,40 @@ namespace WebX
             catch (UriFormatException) { return null; }
         }
 
+        // Only for new windows and their redirects. A campaign token in a
+        // fragment, a nested return URL or a single analytics tag is not a match.
+        internal static bool IsAdPopup(string destination)
+        {
+            Uri uri;
+            if (!Uri.TryCreate(destination, UriKind.Absolute, out uri) ||
+                (uri.Scheme != "http" && uri.Scheme != "https")) return false;
+            string host;
+            try { host = uri.IdnHost.TrimEnd('.'); }
+            catch (UriFormatException) { return false; }
+            if (host == "amliterreno.cfd" || host == "credalixy.com" ||
+                host.EndsWith(".amliterreno.cfd", StringComparison.OrdinalIgnoreCase) ||
+                host.EndsWith(".credalixy.com", StringComparison.OrdinalIgnoreCase)) return true;
+            if (uri.Query.Length == 0) return false;
+            bool cost = false, external = false, creative = false, campaign = false;
+            foreach (var field in uri.Query.Substring(1).Split('&'))
+            {
+                int eq = field.IndexOf('=');
+                if (eq < 1 || eq == field.Length - 1) continue;
+                switch (Uri.UnescapeDataString(field.Substring(0, eq)).ToLowerInvariant())
+                {
+                    case "external_id": external = true; break;
+                    case "creative_id": creative = true; break;
+                    case "ad_campaign_id": campaign = true; break;
+                    case "cost":
+                        decimal price;
+                        cost |= Decimal.TryParse(Uri.UnescapeDataString(field.Substring(eq + 1)),
+                            NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out price);
+                        break;
+                }
+            }
+            return cost && external && creative && campaign;
+        }
+
         public bool Blocks(string requestUrl, string pageUrl)
         {
             bool numeric;

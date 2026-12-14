@@ -18,7 +18,7 @@
 
 ## Get started
 
-This source tree builds **WebX 0.2.12**. [Download the Windows x64 ZIP](https://github.com/nothoov/WebX/releases/download/v0.2.12/WebX-v0.2.12-Windows-x64.zip) or [get the source](https://github.com/nothoov/WebX/releases/download/v0.2.12/WebX-v0.2.12-Source.zip).
+This source tree builds **WebX 0.2.13**. [Download the Windows x64 ZIP](https://github.com/nothoov/WebX/releases/download/v0.2.13/WebX-v0.2.13-Windows-x64.zip) or [get the source](https://github.com/nothoov/WebX/releases/download/v0.2.13/WebX-v0.2.13-Source.zip).
 
 1. Use the **Windows x64** ZIP to run WebX, or build from this source folder using the steps below.
 2. Extract the entire ZIP and keep the `Licenses` folder with `WebX.exe`.
@@ -97,6 +97,14 @@ The manager shows a 30-second speed graph during transfers. **Speed limit** caps
 
 WebX can split a file across connections when it is at least 2 MiB and the server supports byte ranges and supplies a strong ETag. Each chunk needs at least 1 MiB. If the server changes the file or refuses a range, WebX can restart the transfer with a single connection.
 
+### Save a YouTube playlist
+
+Right-click the video while playing a playlist and open **Download video → Entire playlist as MP3** or **Entire playlist as MP4**. You can also right-click a playlist link or open **WebX menu → Save and share** on the playlist page. If you only see the single-video options, open the playlist from its title so the address includes `list=`.
+
+Choose a destination and name the new folder. WebX saves each available public item as a separate numbered file in playlist order, starting at the beginning. If the folder name already exists, WebX chooses a new one. For a changing YouTube Mix, choose **YouTube Mix as MP3** or **YouTube Mix as MP4** and a limit of 1–500 items. The default is 25.
+
+Press **Ctrl+J** to see progress, cancel, or open the folder afterward. Completed files stay on disk if you cancel or another item fails. Keep WebX running until the playlist finishes. Live, private, protected or unavailable items may be skipped. Use these options only for media you have permission to download.
+
 ### Save video or audio
 
 Right-click a video or link and choose **Video as MP4** or **Audio as MP3** in the download submenu. If a site replaces the menu, use **WebX menu → Save and share** to try the current page. Choose a new file name. Press **Ctrl+J** to follow progress or cancel. WebX can run two conversions at once. Keep the window open until they finish.
@@ -148,6 +156,8 @@ WebX saves batch downloads under unique names. Certain executable and shortcut f
 </p>
 
 ## Watch and listen
+
+WebX Guard checks new tabs opened by websites, including pop-ups triggered by clicking a player. It checks the destination and early redirects against ad filters and known advertising links. Blocked pop-ups count toward the opening tab’s Guard total. Disabling Guard or ad filtering for that site turns off these ad checks.
 
 When ad filtering is on, WebX Guard checks YouTube playback requests against the Rust engine's rules, hides promoted slots and removes ad entries from supported player, prefetch and playlist responses. If a skippable ad still appears, Guard looks for the player's visible **Skip** control. The shield count covers blocked requests only. Some ads may still play, including ads delivered within the video. The player rules ship with WebX updates.
 

@@ -32,6 +32,8 @@ namespace WebX
             public CoreWebView2DownloadOperation Operation;
             public DirectDownload Direct;
             public MediaDownload Media;
+            public bool Playlist;
+            public int Saved;
             public GoFileView ShareView;
             public long FinishingSince,FinishedOrder;
             public bool NeedsShareReview
@@ -333,6 +335,7 @@ namespace WebX
                 items=transfers.Where(f=>f.Private==active.Private).Select(f=>new {
                     id=f.Id, name=f.Direct!=null && f.Status!="done" ? f.Direct.Name : Path.GetFileName(f.Path)??"Download", source=f.Source,
                     media=f.Media!=null, share=f.Direct!=null && f.Direct.ShareId!=null,
+                    playlist=f.Playlist, saved=f.Saved,
                     resolve=f.NeedsShareReview,
                     shareUrl=f.Direct!=null && f.Direct.ShareId!=null ? f.Direct.Link.AbsoluteUri : null,
                     package=f.Direct==null?null:f.Direct.Package, chunks=f.Direct==null?0:f.Direct.ActiveChunks,
@@ -393,6 +396,12 @@ namespace WebX
                     try { (active.Core??file.View.CoreWebView2).OpenDefaultDownloadDialog(); }
                     catch(Exception){Notify("Browser download details are unavailable.");}
                 });
+                return;
+            }
+            if (action=="reveal" && file.Playlist && !file.Pending && file.Saved>0)
+            {
+                if (!Directory.Exists(file.Path)) { Notify("This playlist folder was moved or deleted."); return; }
+                Process.Start(new ProcessStartInfo(file.Path){UseShellExecute=true});
                 return;
             }
             if (action=="reveal" && file.Status=="done")
@@ -776,6 +785,8 @@ namespace WebX
                     : "\n\nSaved links will wait for Start next time. Some files may restart from the beginning.";
             if(lastPrivate || transfers.Any(t=>t.Pending && (t.Private || t.Direct==null)))
                 text+="\n\nPrivate and website downloads won’t be restored.";
+            if(transfers.Any(t=>t.Pending && t.Playlist && (!lastPrivate || t.Private)))
+                text+="\n\nCompleted playlist files will stay on disk. Unfinished playlists won’t resume.";
             text+="\n\nClose anyway?";
             return MessageBox.Show(this,text,"WebX downloads",MessageBoxButtons.YesNo,
                 MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)==DialogResult.Yes;

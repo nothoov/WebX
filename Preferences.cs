@@ -14,6 +14,7 @@ namespace WebX
             public bool autofill {get;set;}
             public bool passwords {get;set;}
             public bool ask {get;set;}
+            public bool light {get;set;}
             public bool strictDefault {get;set;}
             public bool noHistory {get;set;}
             public bool noVideoResume {get;set;}

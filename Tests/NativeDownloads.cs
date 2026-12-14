@@ -86,12 +86,14 @@ namespace WebX
                     await stream.WriteAsync(response,0,response.Length);
                 }
                 await Expect(()=>!tab.Busy && tab.Core!=null,"Media fixture navigation");
-                bool seen=false;
+                bool seen=false, playlist=false;
                 tab.Core.ContextMenuRequested+=(s,e)=>{
                     e.Handled=true;
                     var first=e.MenuItems.FirstOrDefault();
                     seen=first!=null && first.Kind==CoreWebView2ContextMenuItemKind.Submenu &&
-                        first.Children.Count==2 && first.Children[0].Label.Contains("MP4") && first.Children[1].Label.Contains("MP3");
+                        first.Children.Count==(playlist?5:2) && first.Children[0].Label.Contains("MP4") && first.Children[1].Label.Contains("MP3") &&
+                        (!playlist || (first.Children[3].Label.Contains("Entire playlist as MP4") &&
+                            first.Children[4].Label.Contains("Entire playlist as MP3")));
                 };
                 await tab.Core.CallDevToolsProtocolMethodAsync("Emulation.setFocusEmulationEnabled","{\"enabled\":true}");
                 await tab.Core.ExecuteScriptAsync("const player=document.querySelector('video');player.tabIndex=1;player.focus()");
@@ -104,8 +106,17 @@ namespace WebX
                     await Task.Delay(100);
                 }
                 await Expect(()=>seen,"Media menu missing");
+                // Simulate a local video frame inside a playlist page, offline.
+                tab.Url="https://www.youtube.com/watch?v=test&list=PL-test";
+                playlist=true;
+                seen=false;
+                foreach(string type in new[]{"mousePressed","mouseReleased"})
+                    await tab.Core.CallDevToolsProtocolMethodAsync("Input.dispatchMouseEvent",json.Serialize(new {
+                        type,x=25,y=25,button="right",buttons=type=="mousePressed"?2:0,clickCount=1}));
+                await Expect(()=>seen,"Playlist MP4 and MP3 actions missing");
+                tab.Url=tab.Core.Source;
                 Remove(tab);
-                Console.WriteLine("PASS native video context menu with MP4 and MP3 choices");
+                Console.WriteLine("PASS native video context menu with individual and playlist MP4 and MP3 choices");
             }finally{server.Stop();}
         }
 

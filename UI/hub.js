@@ -402,8 +402,12 @@ function extraPane(box){
     case 'audio':drawAudio(box);break;
     case 'share':
         box.innerHTML=item('Save','Save page as…','data-cmd="save"','Ctrl+S')+item('Copy','Copy link','data-cmd="copyUrl"')+item('Link','Copy clean link','id="clean"')+item('Star','<span id="share-bookmark-label"></span>','id="savestar"','Ctrl+D');
-        box.insertAdjacentHTML('beforeend','<hr><h3>Media on this page</h3>'+item('Download','Save video as MP4…','data-format="mp4"')+item('AudioLines','Save audio as MP3…','data-format="mp3"')+'<p>For public media you have permission to save. Protected and signed-in players may be unavailable.</p>');
-        for(const b of box.querySelectorAll('[data-format]'))b.onclick=()=>{show('');send('mediaFile',{field:b.dataset.format,id:active.id})};
+        box.insertAdjacentHTML('beforeend','<hr><h3>Media on this page</h3>'+
+            item('Download','Save video as MP4…','data-format="mp4"')+item('AudioLines','Save audio as MP3…','data-format="mp3"')+
+            (state.playlist?item('Download',esc(state.playlist)+' as MP4…','data-playlist data-format="mp4"')+
+                item('AudioLines',esc(state.playlist)+' as MP3…','data-playlist data-format="mp3"'):'')+
+            '<p>For public media you have permission to save. Protected and signed-in players may be unavailable.</p>');
+        for(const b of box.querySelectorAll('[data-format]'))b.onclick=()=>{show('');send(b.hasAttribute('data-playlist')?'mediaPlaylist':'mediaFile',{field:b.dataset.format,id:active.id})};
         mark();
         $('clean').onclick=()=>{send('copyClean',{value:active.url});show('')};
         $('savestar').onclick=star;break;

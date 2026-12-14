@@ -111,6 +111,12 @@ namespace WebX
                     case "music": OpenMusic(false); break;
                     case "tray": MinimizeToTray(); break;
                     case "mediaFile": if(t==active && (c.field=="mp3" || c.field=="mp4"))ChooseMedia(t,t.Url,c.field=="mp3"); break;
+                    case "mediaPlaylist":
+                        if(t==active && (c.field=="mp3" || c.field=="mp4")){
+                            var playlist=PlaylistLink.Parse(t.Url);
+                            if(playlist!=null)ChooseMedia(t,playlist.Url,c.field=="mp3",playlist);
+                        }
+                        break;
                     case "mediaInfo": InspectPlayback(t,false); break;
                     case "resync": InspectPlayback(t,true); break;
                     case "directAudio": DirectAudio(t); break;

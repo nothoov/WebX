@@ -53,7 +53,7 @@ try {
         $options += "/resource:$sdk\lib\net462\$dll.dll,$dll"
     }
     foreach ($file in Get-ChildItem -LiteralPath UI -File) { $options += "/resource:$($file.FullName),$($file.Name)" }
-    $notices = @('WebX 0.2.12', 'WebX Guard includes an unmodified HaGeZi Multi NORMAL list (GPL-3.0).',
+    $notices = @('WebX 0.2.13', 'WebX Guard includes an unmodified HaGeZi Multi NORMAL list (GPL-3.0).',
         'Source and updates at https://github.com/hagezi/dns-blocklists', 'The bundled list is in Rules/normal.txt.gz in the source package.', '',
         (Get-Content -Raw -LiteralPath 'Brands.md'))
     foreach ($file in Get-ChildItem -LiteralPath Notices -File) { $notices += @('', $file.Name,'', (Get-Content -Raw -LiteralPath $file.FullName)) }

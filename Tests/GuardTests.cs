@@ -62,6 +62,23 @@ namespace WebX
             Check(guard.Blocks("https://example.test", null), "Missing page");
             Check(!Load("").Blocks("https://example.test", outside), "Empty list");
 
+            const string attribution = "cost=0.002025&external_id=fixture&creative_id=0&ad_campaign_id=42";
+            foreach (string url in new[] {
+                "https://amliterreno.cfd/test", "https://trk.CREDALIXY.COM./test",
+                "https://new.test/path?" + attribution, "https://new.test/?source=12&" + attribution,
+                "https://new.test/?AD_campaign_id=23&creative%5fid=0&external_id=abc&cost=1%2E25"
+            }) Check(Guard.IsAdPopup(url), "Expected ad pop-up " + url);
+            foreach (string url in new[] {
+                null, "about:blank", "ftp://amliterreno.cfd/", "https://notamliterreno.cfd/",
+                "https://credalixy.com.other.test/", "https://credalixy.com@other.test/",
+                "https://login.test/oauth?client_id=app&redirect_uri=https%3A%2F%2Fcredalixy.com",
+                "https://new.test/?" + attribution.Replace("cost=0.002025", "cost=unknown"),
+                "https://new.test/?" + attribution.Replace("external_id=fixture", "external_id="),
+                "https://new.test/?" + attribution.Replace("creative_id", "other_creative_id"),
+                "https://new.test/?" + attribution.Replace("ad_campaign_id", "utm_campaign"),
+                "https://new.test/#" + attribution, "https://new.test/?next=" + Uri.EscapeDataString(attribution)
+            }) Check(!Guard.IsAdPopup(url), "Unexpected ad pop-up " + url);
+
             // Same length and same 32-bit FNV-1a hash (1321397091).
             var collision = Load("b66debf5.unit.test\n");
             Check(!collision.Blocks("https://b132cab6.unit.test/", outside), "Hash collision false positive");

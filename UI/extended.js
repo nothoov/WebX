@@ -78,7 +78,7 @@ function updatePreferences(){
     document.body.classList.toggle('blank',prefs.blank);
     $('brand').title=prefs.profileName?`${prefs.profileIcon} ${prefs.profileName} · WebX menu`:'WebX menu';
     const {autofill,passwords,ask,strictDefault,language,pageZoom,folder}=prefs;
-    send('prefs',{prefs:{autofill,passwords,ask,strictDefault,language,pageZoom:+pageZoom,folder,
+    send('prefs',{prefs:{autofill,passwords,ask,strictDefault,light:!!prefs.light,language,pageZoom:+pageZoom,folder,
         noHistory:!prefs.saveHistory,noVideoResume:!prefs.videoResume,noExtensionUpdates:!prefs.extensionUpdates,
         miniOnMinimize:!!prefs.miniOnMinimize,minimizeToTray:!!prefs.minimizeToTray,
         keepPlayer:prefs.keepPlayer!==false,

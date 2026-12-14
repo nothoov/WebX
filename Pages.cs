@@ -10,16 +10,53 @@ namespace WebX
 {
     sealed partial class Browser
     {
+        // A player click can open a benign-looking relay which immediately
+        // redirects. Keep only the opener identity, not a reference to its view.
+        sealed class PopupSource
+        {
+            public int Id;
+            public ulong Navigation;
+            public ulong? FirstRequest;
+            public string BlockedUrl;
+            public DateTime Started;
+        }
+
+        void CountBlock(Tab t, string request)
+        {
+            t.Hits++;
+            if (t.Domains.Count < 60) t.Domains.Add(Protection.Host(request));
+            if (t == active && !full) dirty = true;
+        }
+
+        bool BlockPopup(Tab opener, string url)
+        {
+            var host = Protection.Host(opener.Url);
+            if (host.Length == 0 || host == Protection.Host(url) || !guard.Enabled(host,opener.Private) ||
+                Options(host,opener.Private).ads == 0) return false;
+            GuardEngine.Decision match = null;
+            try { match = GuardEngine.Match(url,opener.Url,"document","GET"); }
+            catch (Exception) { /* Domain and campaign checks still work without the native engine. */ }
+            if (match == null || !match.block)
+            {
+                if (match != null && match.exception) return false;
+                if (!guard.Block(url,opener.Url,opener.Private) && !Guard.IsAdPopup(url)) return false;
+            }
+            CountBlock(opener,url);
+            return true;
+        }
+
         void ReloadPage(Tab t)
         {
             if (t.Core==null) return;
+            t.View.Tag = null;
             CaptureBeforeNavigation(t);
             t.Core.Reload();
         }
 
-        async void Go(Tab t, string url)
+        async void Go(Tab t, string url, PopupSource popup = null)
         {
             if (!Address.IsWeb(url)) { Notify("Enter a web address or search term"); return; }
+            if (t.View != null) t.View.Tag = null;
             t.Prev = t.Next = null;
             if (t.Core != null)
             {
@@ -30,7 +67,7 @@ namespace WebX
             }
             t.Url = url; t.Title = Protection.Host(url); t.Busy = true;
             if (t.View != null) { Render(); return; }
-            var view = new WebView2 { Visible = false, DefaultBackgroundColor = Color.FromArgb(24,26,33), AllowExternalDrop = false };
+            var view = new WebView2 { Visible = false, DefaultBackgroundColor = Color.FromArgb(24,26,33), AllowExternalDrop = false, Tag = popup };
             t.View = view;
             Controls.Add(view);
             if (t == active) SelectTab(t);
@@ -127,6 +164,34 @@ namespace WebX
                     if (t == active) Notify("Only HTTP and HTTPS addresses can open here");
                     return;
                 }
+                var popup = view.Tag as PopupSource;
+                if (popup != null)
+                {
+                    if (!popup.FirstRequest.HasValue)
+                    {
+                        popup.FirstRequest = e.NavigationId;
+                        popup.Started = DateTime.UtcNow;
+                    }
+                    else if ((e.IsRedirected && e.NavigationId == popup.FirstRequest) ||
+                        (!e.IsUserInitiated && DateTime.UtcNow - popup.Started < TimeSpan.FromSeconds(5)))
+                    {
+                        var opener = tabs.FirstOrDefault(p => p.Id == popup.Id && p.Navigation == popup.Navigation);
+                        if (opener != null && BlockPopup(opener,e.Uri))
+                        {
+                            popup.BlockedUrl = HistoryRoute(e.Uri);
+                            e.Cancel = true;
+                            t.Busy = false;
+                            var navigation = t.Navigation;
+                            Later(() => {
+                                if (t.View != view || view.Tag != popup || t.Navigation != navigation) return;
+                                if (t == active && tabs.Contains(opener)) SelectTab(opener);
+                                Remove(t);
+                            });
+                            return;
+                        }
+                    }
+                    else view.Tag = null;
+                }
                 if (!e.IsRedirected)
                 {
                     previousPage = t.Url;
@@ -217,10 +282,18 @@ namespace WebX
                 e.Handled = true;
                 if (t.View != view) return;
                 string link = e.Uri;
-                if (e.IsUserInitiated && Address.IsWeb(link))
+                bool web = Address.IsWeb(link);
+                if (web && BlockPopup(t,link)) return;
+                if (e.IsUserInitiated && web)
                 {
                     bool foreground = (ModifierKeys & Keys.Control) == 0;
-                    Later(() => Add(link, t.Private, foreground));
+                    var popup = new PopupSource { Id = t.Id, Navigation = t.Navigation };
+                    Later(() => {
+                        if (t.View != view || finishing) return;
+                        var child = Add(null,t.Private,false);
+                        if (foreground) SelectTab(child);
+                        Go(child,link,popup);
+                    });
                 }
                 else if (t == active) Notify("Pop-up blocked");
             };
@@ -237,6 +310,15 @@ namespace WebX
             };
             core.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All, CoreWebView2WebResourceRequestSourceKinds.All);
             core.WebResourceRequested += (s,e) => {
+                // A script redirect can already have a document request pending
+                // when NavigationStarting cancels it. Do not send that request.
+                var popup = view.Tag as PopupSource;
+                if (e.ResourceContext == CoreWebView2WebResourceContext.Document && popup != null &&
+                    popup.BlockedUrl != null && popup.BlockedUrl == HistoryRoute(e.Request.Uri))
+                {
+                    e.Response = env.CreateWebResourceResponse(null,403,"Blocked by WebX Guard","Cache-Control: no-store\r\nContent-Length: 0");
+                    return;
+                }
                 if (t.View != view || t.Url.Length == 0) return;
                 var request = e.Request.Uri;
                 if (!String.IsNullOrEmpty(preferences.language) && (request.StartsWith("https://")||request.StartsWith("http://")))
@@ -255,11 +337,9 @@ namespace WebX
                 }
                 if (!FilterRequest(t,e,previousBeacon ? previousPage : t.Url)) return;
                 if (previousBeacon) return;
-                t.Hits++;
-                if (t.Domains.Count < 60) t.Domains.Add(Protection.Host(request));
                 // Fullscreen hides the Guard badge. Its count will be included
                 // in the state sent on exit without redrawing hidden tabs.
-                if (t == active && !full) dirty = true;
+                CountBlock(t,request);
             };
             core.ProcessFailed += (s,e) => {
                 if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessExited && t.View == view)

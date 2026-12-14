@@ -243,6 +243,7 @@ function updateDownloadRow(row,file){
         row.dataset.resolve=String(!!resolve);
         const primary=resolve||file.media||status==='finalizing'?'':status==='review'?button('review','Open browser downloads','Review'):
             running||status==='waiting'?button('pause','Pause'):pending?button('resume',status==='retry'?'Retry':status==='queued'?'Start':'Resume'):
+            file.playlist&&file.saved?button('reveal','Open playlist folder',icon('FolderOpen')):
             status==='done'?button('reveal','Show in folder',icon('FolderOpen')):'';
         const secondary=pending?button('cancel','Cancel download',icon('X')):button('remove','Remove from list',icon('X'));
         const glyph=running?'FileDown':status==='done'?'CircleCheck':status==='failed'||status==='retry'?'CircleAlert':'FileText';
@@ -267,7 +268,8 @@ function updateDownloadRow(row,file){
     }
     if(origin.textContent!==source)origin.textContent=source;
     const metrics=[];
-    if(file.media)metrics.push(detail);
+    if(file.playlist)metrics.push(status==='done'?'Completed · '+detail:detail);
+    else if(file.media)metrics.push(detail);
     else if(resolve)metrics.push(detail||'Choose files from this GoFile share');
     else if(status==='queued'||status==='waiting')metrics.push(status==='queued'?'Queued':'Waiting for a slot');
     else if(finishing)metrics.push(status==='review'?'Waiting for browser confirmation':'Finishing…',downloadSize(bytes)+' received');

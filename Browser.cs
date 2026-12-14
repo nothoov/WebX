@@ -304,11 +304,13 @@ namespace WebX
             TrackRecovery();
             dirty = false;
             var a = active;
+            var playlist = PlaylistLink.Parse(a.Url);
             Text = a.Private ? "Private browsing  –  WebX" : profileLabel + windowLabel + a.Title + "  –  WebX";
             Send(new {
                 kind = "state", active = a.Id, hasLogin=HasLogin(a), folder=FolderName(), extensionsReady, gain = a.Gain,
                 musicTab=musicTab==null || musicTab.Private!=a.Private ? 0 : musicTab.Id,
                 musicSite=MusicSite(a),
+                playlist=playlist==null?null:(playlist.IsMix?"YouTube Mix":"Entire playlist"),
                 keepPlayer=CanKeepPlayer(),
                 storeId = !a.Private && !a.Busy ? ExtensionStore.ListingId(a.Url) : null,
                 sideTab=sideTab==null?0:sideTab.Id, splitPercent, rightFocused, engineRules=GuardEngine.Info.rules,
@@ -502,7 +504,8 @@ namespace WebX
             if(t==active || t==sideTab)EndSplit();
             int index = tabs.IndexOf(t);
             tabs.Remove(t);
-            RememberClosed(t);
+            var popup = t.View == null ? null : t.View.Tag as PopupSource;
+            if (popup == null || popup.BlockedUrl == null) RememberClosed(t);
             DropView(t);
             if (!tabs.Any(x => x.Private)) { guard.ResetPrivate(); ResetPrivateOptions(); ClearPrivateDownloads(); }
             if (tabs.Count == 0 && privateWindow) { active = null; Close(); }
