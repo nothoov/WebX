@@ -43,7 +43,7 @@ try {
         '/r:System.Security.dll','/r:System.IO.Compression.dll','/r:System.IO.Compression.FileSystem.dll',
         '/resource:VideoResume.js,video.resume','/resource:FillLogin.js,login.fill',
         '/resource:Audio.js,booster','/resource:Playback.js,playback','/resource:Rules\normal.txt.gz,rules','/resource:Art\dusk.jpg,dusk.jpg','/resource:Art\WebX.ico,icon',
-        "/resource:$packed,guard.dll.gz",'/resource:GuardCosmetics.js,guard.cosmetics',
+        "/resource:$packed,guard.dll.gz",'/resource:GuardCosmetics.js,guard.cosmetics','/resource:YouTubePlayer.js,guard.youtube',
         "/resource:$sdk\runtimes\win-x64\native\WebView2Loader.dll,loader")
     foreach ($asset in 'filters.txt.gz','trusted.txt.gz','resources.json.gz') {
         $options += "/resource:Rules\Guard\$asset,$asset"
@@ -53,7 +53,7 @@ try {
         $options += "/resource:$sdk\lib\net462\$dll.dll,$dll"
     }
     foreach ($file in Get-ChildItem -LiteralPath UI -File) { $options += "/resource:$($file.FullName),$($file.Name)" }
-    $notices = @('WebX 0.2.5', 'WebX Guard includes an unmodified HaGeZi Multi NORMAL list (GPL-3.0).',
+    $notices = @('WebX 0.2.6', 'WebX Guard includes an unmodified HaGeZi Multi NORMAL list (GPL-3.0).',
         'Source and updates at https://github.com/hagezi/dns-blocklists', 'The bundled list is in Rules/normal.txt.gz in the source package.', '',
         (Get-Content -Raw -LiteralPath 'Brands.md'))
     foreach ($file in Get-ChildItem -LiteralPath Notices -File) { $notices += @('', $file.Name,'', (Get-Content -Raw -LiteralPath $file.FullName)) }

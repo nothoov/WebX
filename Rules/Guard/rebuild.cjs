@@ -130,6 +130,11 @@ for (const file of Object.keys(inputs).filter(f => f.startsWith('lists/'))) {
                 special.add(line);
                 continue;
             }
+            if (file === 'lists/quick-fixes.txt' &&
+                line === `www.youtube.com##+js(trusted-rpfr, '"adSlots"', '"no_ads"', /get_watch?)`) {
+                special.add(line);
+                continue;
+            }
             const script = line.match(/##\+js\(([^,)]+)/);
             if (script) {
                 if (!scriptlets.has(script[1].trim())) continue;
@@ -142,11 +147,11 @@ for (const file of Object.keys(inputs).filter(f => f.startsWith('lists/'))) {
     }
     assert.equal(stack.length, 0, 'Unbalanced directives in ' + file);
 }
-assert.equal(special.size, 3, 'Review trusted rules before refreshing');
+assert.equal(special.size, 4, 'Review trusted rules before refreshing');
 assert([...normal].some(rule => rule.startsWith('www.youtube.com##+js(json-prune-xhr-response, adPlacements adSlots ')));
 const trustedText = [...special].join('\n') + '\n';
 assert.equal(createHash('sha256').update(trustedText).digest('hex'),
-    '0958bebfd68e2d9e2d2bae0427cbeb62d9ce700b4d3437609476a1b6f8ae68c5',
+    '4483c4f5208a6f41f7a5c7cc1cf1e78db0843602dbdc2127940c5bd04c4adda1',
     'Review all trusted rules before updating their pinned hash');
 assert(normal.size > 100000);
 assert(normal.has('m.youtube.com,music.youtube.com,tv.youtube.com,www.youtube.com,youtubekids.com,youtube-nocookie.com##+js(set, ytInitialPlayerResponse.adSlots, undefined)'));

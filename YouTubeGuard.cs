@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.Web.WebView2.Core;
@@ -8,18 +9,22 @@ namespace WebX
 {
     sealed partial class Browser
     {
-        static readonly string[] YouTubeHosts={"www.youtube.com","youtube.com","m.youtube.com"};
+        static readonly string[] YouTubeHosts={
+            "www.youtube.com","youtube.com","m.youtube.com","music.youtube.com","tv.youtube.com",
+            "www.youtube-nocookie.com","youtube-nocookie.com"
+        };
         static bool IsYouTubeHost(string host)
         {
             return Array.IndexOf(YouTubeHosts,host)>=0;
         }
 
-        // The packaged privileged rules target only the desktop and TV
-        // YouTube origins. List domain matches can include subdomains.
+        // Engine domain matches include subdomains. Limit player scriptlets
+        // to the supported HTTPS origins and their standard ports.
         static bool AllowSiteScriptlets(string origin,string host)
         {
-            if(host!="youtube.com" && !host.EndsWith(".youtube.com",StringComparison.Ordinal))return true;
-            return origin=="https://"+host && (IsYouTubeHost(host) || host=="music.youtube.com" || host=="tv.youtube.com");
+            if(host!="youtube.com" && !host.EndsWith(".youtube.com",StringComparison.Ordinal) &&
+                host!="youtube-nocookie.com" && !host.EndsWith(".youtube-nocookie.com",StringComparison.Ordinal))return true;
+            return origin=="https://"+host && IsYouTubeHost(host);
         }
 
         static bool YouTubePlayback(string host,string request,CoreWebView2WebResourceContext context)
@@ -34,43 +39,20 @@ namespace WebX
             return uri.Host.EndsWith(".googlevideo.com",StringComparison.Ordinal) && uri.AbsolutePath=="/videoplayback";
         }
 
-        // Apply the player rule before YouTube reads the first response and
-        // when it switches videos without a page load. No extra network reads,
-        // buffering, stream rewrites or changes to the site's media controls.
-        const string YouTubePlayerFilter=@"((origins)=>{
-            if(window!==top||!origins.includes(location.origin))return;
-            let enabled=true;
-            document.addEventListener('webx-player-stop',()=>enabled=false);
-            document.addEventListener('webx-player-start',()=>enabled=true);
-            function clean(value,initial=false){
-                if(!enabled||!value||typeof value!=='object')return value;
-                try{
-                    if(!initial&&(!Object.hasOwn(value,'streamingData')||
-                        !Object.hasOwn(value,'videoDetails')||typeof value.videoDetails?.videoId!=='string'))return value;
-                    for(const field of ['adPlacements','playerAds','adSlots']){
-                        if(Array.isArray(value[field]))delete value[field];
-                    }
-                }catch{}
-                return value;
-            }
-            const parse=JSON.parse, read=Response.prototype.json;
-            JSON.parse=function parsePlayer(text,reviver){
-                const result=Reflect.apply(parse,this,arguments);
-                return typeof reviver==='function'?result:clean(result);
-            };
-            Response.prototype.json=function readPlayer(){
-                const result=Reflect.apply(read,this,arguments);
-                if(!enabled||this.url.split('?')[0]!==location.origin+'/youtubei/v1/player')return result;
-                return result.then(value=>clean(value));
-            };
-            const key='ytInitialPlayerResponse';
-            if(Object.getOwnPropertyDescriptor(window,key))return;
-            let current;
-            Object.defineProperty(window,key,{configurable:true,enumerable:true,
-                get(){return current},
-                set(value){current=clean(value,true)}
-            });
-        })";
+        static readonly Lazy<string> playerFilter=new Lazy<string>(() => {
+            using(var file=new StreamReader(Program.Asset("guard.youtube")))return file.ReadToEnd();
+        });
+
+        // The top-level registration is ready before navigation. For embedded
+        // players, bind a second registration to the approved parent origin.
+        string PlayerScript(Tab tab,string embedder)
+        {
+            var origins=YouTubeHosts.Where(host=>guard.Enabled(host,tab.Private) &&
+                Options(host,tab.Private).ads!=0 && !Options(host,tab.Private).scripts)
+                .Select(host=>"https://"+host).ToArray();
+            if(origins.Length==0)return "";
+            return playerFilter.Value+"("+json.Serialize(origins)+","+json.Serialize(embedder)+");";
+        }
 
         async Task PreparePlayerFilter(Tab tab,WebView2 view)
         {
@@ -80,11 +62,9 @@ namespace WebX
             {
                 if(tab.PlayerFilter!=null)core.RemoveScriptToExecuteOnDocumentCreated(tab.PlayerFilter);
                 tab.PlayerFilter=null;
-                var origins=YouTubeHosts.Where(host=>guard.Enabled(host,tab.Private) &&
-                    Options(host,tab.Private).ads!=0 && !Options(host,tab.Private).scripts)
-                    .Select(host=>"https://"+host).ToArray();
-                if(origins.Length==0)return;
-                var id=await core.AddScriptToExecuteOnDocumentCreatedAsync(YouTubePlayerFilter+"("+json.Serialize(origins)+")");
+                string script=PlayerScript(tab,null);
+                if(script.Length==0)return;
+                var id=await core.AddScriptToExecuteOnDocumentCreatedAsync(script);
                 if(view==tab.View && revision==tab.PlayerFilterRevision)tab.PlayerFilter=id;
                 else core.RemoveScriptToExecuteOnDocumentCreated(id);
             }
@@ -130,6 +110,7 @@ namespace WebX
                 case "/pagead/interaction":
                 case "/pagead/conversion":
                 case "/pagead/viewthroughconversion":
+                case "/youtubei/v1/player/ad_break":
                 case "/api/stats/ads": return true;
                 default: return false;
             }
@@ -169,52 +150,80 @@ namespace WebX
                 'ytm-promoted-video-renderer,ytm-ad-slot-renderer,#masthead-ad,#player-ads{display:none!important}';
             (document.head||document.documentElement).append(css);
 
-            let player=null, module=null, clicked=null, timer=0;
-            const showing=()=>player?.isConnected&&player.classList.contains('ad-showing');
-            const selector='button.ytp-skip-ad-button,button.ytp-ad-skip-button,button.ytp-ad-skip-button-modern';
+            let player=null, parent=null, ad=false, clicked=null, timer=0, deadline=0;
+            const showing=()=>player?.isConnected&&player.matches('.ad-showing,.ad-interrupting');
+            const selector=':is(button,div[role=button]):is(.ytp-skip-ad-button,.ytp-skip-ad-button-modern,'+
+                '.ytp-ad-skip-button,.ytp-ad-skip-button-modern),'+
+                'button:has(>.ytp-skip-ad-button__text,>.ytp-ad-skip-button-text)';
             const playerWatch=new MutationObserver(sync);
+            const parentWatch=new MutationObserver(()=>{if(!player?.isConnected)sync()});
             const adWatch=new MutationObserver(schedule);
             function schedule(){
-                if(!timer&&showing())timer=setTimeout(check,100);
+                if(!timer&&!document.hidden&&showing())timer=setTimeout(check,60);
+            }
+            function usable(button){
+                if(button.disabled||button.form||button.closest('a,[role=link],form,[hidden],[inert],[disabled],[aria-disabled=true],[aria-hidden=true]')||
+                    button.querySelector('a,button,input,[role=link]'))return false;
+                return !button.checkVisibility||button.checkVisibility({checkOpacity:true,checkVisibilityCSS:true});
             }
             function check(){
                 timer=0;
                 if(!showing()||document.hidden)return;
+                if(clicked&&player.contains(clicked)&&usable(clicked))return;
+                clicked=null;
                 for(const button of player.querySelectorAll(selector)){
-                    if(button===clicked||button.disabled||button.form||button.closest('a,[hidden],[inert],[aria-disabled=true],[aria-hidden=true]'))continue;
-                    if(button.checkVisibility&&!button.checkVisibility({checkOpacity:true,checkVisibilityCSS:true}))continue;
+                    if(!usable(button))continue;
                     const r=button.getBoundingClientRect();
                     if(!r.width||!r.height||!button.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)))continue;
                     clicked=button;
                     button.click();
                     return;
                 }
+                // A fade-in or CSS countdown can expose Skip without a mutation.
+                // Retry only at the start of an active, visible ad.
+                if(performance.now()<deadline)timer=setTimeout(check,160);
+            }
+            function endAd(){
+                clearTimeout(timer);
+                adWatch.disconnect();
+                if(ad)player.removeEventListener('timeupdate',schedule,true);
+                timer=0;clicked=null;ad=false;
             }
             function sync(){
-                const current=document.getElementById('movie_player');
+                const current=document.getElementById('movie_player')||
+                    document.querySelector('ytd-player .html5-video-player,ytm-player .html5-video-player');
                 if(current!==player){
+                    endAd();
                     playerWatch.disconnect();
-                    player=current; clicked=null;
-                    if(player)playerWatch.observe(player,{attributes:true,attributeFilter:['class'],childList:true});
+                    player=current;
+                    if(player)playerWatch.observe(player,{attributes:true,attributeFilter:['class']});
                 }
-                const next=showing()?(player.querySelector('.video-ads,.ytp-ad-module')||player):null;
-                if(next!==module){
-                    adWatch.disconnect();
-                    module=next;
-                    if(module)adWatch.observe(module,{childList:true,subtree:true,attributes:true,
+                const holder=player?.parentElement||(parent?.isConnected&&parent)||document.querySelector('ytd-player,ytm-player');
+                if(parent!==holder){
+                    parentWatch.disconnect();
+                    parent=holder;
+                    if(parent)parentWatch.observe(parent,{childList:true});
+                }
+                if(!showing()){endAd();return}
+                if(!ad){
+                    ad=true;
+                    deadline=performance.now()+10000;
+                    // Long countdowns also get a check when playback progresses.
+                    player.addEventListener('timeupdate',schedule,true);
+                    // Skip can be in a sibling control layer, separate from video-ads.
+                    adWatch.observe(player,{childList:true,subtree:true,attributes:true,
                         attributeFilter:['hidden','disabled','aria-disabled','aria-hidden','class','style']});
                 }
-                if(!module){clicked=null;return}
                 schedule();
             }
             // Rebind when a single-page navigation replaces the player. Listen
             // for media creation without observing the whole recommendations feed.
-            const events=['yt-navigate-finish','yt-player-updated','loadedmetadata','visibilitychange'];
+            const events=['yt-navigate-finish','yt-player-updated','loadstart','loadedmetadata','visibilitychange'];
             for(const event of events)document.addEventListener(event,sync,true);
             css.addEventListener('webx-refresh',sync);
             css.addEventListener('webx-stop',()=>{
-                clearTimeout(timer);
-                playerWatch.disconnect();adWatch.disconnect();
+                endAd();
+                playerWatch.disconnect();parentWatch.disconnect();
                 for(const event of events)document.removeEventListener(event,sync,true);
                 css.remove();
             });

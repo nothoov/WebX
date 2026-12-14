@@ -18,7 +18,7 @@
 
 ## Get started
 
-This source tree builds **WebX 0.2.5**. [Download the Windows x64 ZIP](https://github.com/nothoov/WebX/releases/download/v0.2.5/WebX-v0.2.5-Windows-x64.zip) or [get the source](https://github.com/nothoov/WebX/releases/download/v0.2.5/WebX-v0.2.5-Source.zip).
+This source tree builds **WebX 0.2.6**. [Download the Windows x64 ZIP](https://github.com/nothoov/WebX/releases/download/v0.2.6/WebX-v0.2.6-Windows-x64.zip) or [get the source](https://github.com/nothoov/WebX/releases/download/v0.2.6/WebX-v0.2.6-Source.zip).
 
 1. Use the **Windows x64** ZIP to run WebX, or build from this source folder using the steps below.
 2. Extract the entire ZIP and keep the `Licenses` folder with `WebX.exe`.
@@ -123,7 +123,7 @@ WebX saves batch downloads under unique names. Certain executable and shortcut f
 
 ## Watch and listen
 
-When ad filtering is enabled on YouTube, Guard checks known ad requests, hides promoted slots and removes separate ad entries from supported player responses. It also uses a visible **Skip** button when available. The shield count covers blocked requests only. Some ads may still play, including ads delivered within the video. The player rules ship with WebX updates.
+When ad filtering is on, WebX Guard checks YouTube playback requests against the Rust engine's rules, hides promoted slots and removes ad entries from supported player, prefetch and playlist responses. If a skippable ad still appears, Guard looks for the player's visible **Skip** control. The shield count covers blocked requests only. Some ads may still play, including ads delivered within the video. The player rules ship with WebX updates.
 
 The **waveform** button opens the active tab’s volume slider. It adjusts supported players from 0% to 300% while they play. Click the percentage to return to 100%. High gain can distort sound. Protected streams and some embedded players control their own volume.
 

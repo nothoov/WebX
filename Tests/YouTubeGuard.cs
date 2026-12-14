@@ -51,6 +51,7 @@ namespace WebX
                 var ytInitialPlayerResponse={adPlacements:[{}],adSlots:[{}],playerAds:[{}],
                     videoDetails:{title:'Normal video'},streamingData:{formats:[{itag:22}]}};
                 const firstRead=Object.keys(ytInitialPlayerResponse).sort().join(',');
+                if(window!==top) parent.postMessage({fixture:firstRead},'*');
                 const switchedPlayer='" + SwitchJson + @"';
                 const intactVideo=p=>p?.videoDetails?.videoId==='example1234'&&p.streamingData.formats[0].itag===18
                     &&['playerAds','adSlots','adPlacements'].every(k=>!(k in p));
@@ -108,14 +109,20 @@ namespace WebX
             Expect(YouTubePlayback(host,"https://r1.googlevideo.com/videoplayback?sig=012",Resource.Media) &&
                 YouTubePlayback(host,site+"/api/timedtext?lang=en",Resource.Fetch) &&
                 !YouTubePlayback(host,"https://r1.googlevideo.com.other.test/videoplayback",Resource.Media),
-                "Only genuine media and caption paths bypass request filtering");
+                "Only genuine media and caption paths skip broad fallback rules");
             await PreparePageFilter(tab,view,tab.Url);
             Expect(tab.Filter.Id!=null,"Early site scripts registered");
             page.WebResourceRequested+=(s,e)=>{
                 if(e.Response!=null)return;
-                bool player=e.Request.Uri==site+"/youtubei/v1/player?prettyPrint=false";
-                e.Response=env.CreateWebResourceResponse(new MemoryStream(Encoding.UTF8.GetBytes(player?SwitchJson:Sample)),
-                    200,"OK","Content-Type: "+(player?"application/json":"text/html")+"\r\nCache-Control: no-store");
+                var url=new Uri(e.Request.Uri);
+                string body=Sample;
+                if(url.AbsolutePath=="/youtubei/v1/player") body=SwitchJson;
+                if(url.Query=="?fixture=1") body="[{\"playerResponse\":"+SwitchJson+",\"metadata\":{\"adSlots\":[77]}}]";
+                if(url.Query=="?fixture=2") body=")]}'\n{\"playerResponse\":"+SwitchJson+",\"tracking\":\"kept\"}";
+                if(url.Query=="?fixture=3") body="{\"playerResponse\":"+SwitchJson+",\"other\":true}";
+                if(url.Query=="?fixture=4") body=json.Serialize(new {player=new {args=new {player_response=SwitchJson}}});
+                e.Response=env.CreateWebResourceResponse(new MemoryStream(Encoding.UTF8.GetBytes(body)),
+                    200,"OK","Content-Type: "+(body==Sample?"text/html":"application/json")+"\r\nCache-Control: no-store\r\nAccess-Control-Allow-Origin: *");
             };
             var loaded=new TaskCompletionSource<bool>();
             page.NavigationCompleted+=(s,e)=>loaded.TrySetResult(e.IsSuccess);
@@ -141,11 +148,54 @@ namespace WebX
                 xhr.onload=()=>window.xhrPlayer=JSON.parse(xhr.responseText);
                 xhr.send()");
             await CheckPage(page,"XHR keeps playback metadata","intactVideo(window.xhrPlayer)");
+            await page.ExecuteScriptAsync(@"const nested='{""playerResponse"":'+switchedPlayer+',""other"":true}';
+                const cached=JSON.parse('{""endpoint"":{""watchEndpoint"":{""unserializedPrefetchData"":'+nested+'}}}');
+                const xhrRead=(url,type='')=>new Promise(resolve=>{
+                    const req=new XMLHttpRequest();req.open('GET',url);req.responseType=type;
+                    req.onload=()=>resolve(req.response);
+                    req.send();
+                });
+                const markers=s=>/""(?:playerAds|adPlacements|adSlots)""\s*:\s*\[\{/.test(s);
+                Promise.all([
+                    fetch('/playlist?fixture=1').then(r=>r.text()),
+                    fetch('/youtubei/v1/get_watch?fixture=2').then(r=>r.text()),
+                    xhrRead('/watch?fixture=2'),
+                    xhrRead('/playlist?fixture=3','json'),
+                    xhrRead('/watch?fixture=4')
+                ]).then(data=>window.routes=data)");
+            await CheckPage(page,"Prefetched player cleaned before playback",
+                "intactVideo(cached.endpoint.watchEndpoint.unserializedPrefetchData.playerResponse)");
+            await page.ExecuteScriptAsync(@"var ytInitialData={playerResponse:{
+                  adPlacements:[{}],adSlots:[{}],playerAds:[{}],captions:{track:'normal'},
+                  playabilityStatus:{status:'OK'},streamingData:{formats:[{url:'signed'}]}}};
+                const startRead=ytInitialData.playerResponse");
+            await CheckPage(page,"Initial watch data keeps captions and playable formats",
+                "!startRead.playerAds && !startRead.adPlacements && !startRead.adSlots && startRead.captions.track==='normal' && startRead.streamingData.formats[0].url==='signed'");
+            await CheckPage(page,"Playlist fetch text preserves other metadata and removes only player ads",
+                "!markers(routes[0]) && JSON.parse(routes[0])[0].metadata.adSlots[0]===77 && intactVideo(JSON.parse(routes[0])[0].playerResponse)");
+            await CheckPage(page,"Prefixed get_watch and watch XHR preserve prefix and video data",
+                @"routes.slice(1,3).every(s=>s.startsWith("")]}'\n"") && !markers(s) && JSON.parse(s.slice(5)).tracking==='kept')");
+            await CheckPage(page,"Playlist JSON XHR pruned before first read",
+                "intactVideo(routes[3].playerResponse)&&routes[3].other");
+            await CheckPage(page,"Serialized player in a watch response is cleaned before parsing",
+                "!routes[4].includes('adPlacements') && intactVideo(JSON.parse(JSON.parse(routes[4]).player.args.player_response))");
             await page.CallDevToolsProtocolMethodAsync("Emulation.setFocusEmulationEnabled","{\"enabled\":true}");
             Expect(!page.Settings.IsWebMessageEnabled,"Page cannot send host messages");
             await page.ExecuteScriptAsync("fetch('/pagead/adview?x=1').then(r=>window.adStatus=r.status)");
             await CheckPage(page,"Same-origin ad fetch intercepted","window.adStatus===403");
             Expect(tab.Hits==1,"Blocked request counted once");
+            const string matched="https://r1.googlevideo.com/videoplayback?expire=1771000000&test=1";
+            const string ordinary="https://r1.googlevideo.com/videoplayback?sig=fixture&test=1";
+            var videoRule=GuardEngine.Match(matched,tab.Url,"xhr","GET");
+            Expect(videoRule!=null && videoRule.block,"Quick Fixes identifies a specific playback request");
+            await page.ExecuteScriptAsync("fetch('"+matched+"').catch(()=>{});fetch('"+ordinary+"').then(r=>window.ordinary=r.status)");
+            await CheckPage(page,"Unmatched video request stays available","window.ordinary===200");
+            Expect(tab.Hits==2,"Explicit engine rule reaches playback requests");
+            await page.ExecuteScriptAsync("fetch('/youtubei/v1/player/ad_break?prettyPrint=false',{method:'POST'}).then(r=>window.breakStatus=r.status)");
+            await CheckPage(page,"Dedicated mid-roll ad request blocked","window.breakStatus===403");
+            Expect(YouTubeAdRequest(host,tab.Url,site+"/youtubei/v1/player/ad_break",Resource.Fetch) &&
+                !YouTubeAdRequest(host,tab.Url,site+"/youtubei/v1/player?next=ad_break",Resource.Fetch),
+                "Mid-roll fallback distinguishes an ad break from a playback query");
             Expect(!ShouldFilter(tab,ad,Resource.Media,tab.Url) && !ShouldFilter(tab,ad,Resource.Document,tab.Url),"Media and documents stay available");
             Expect(!ShouldFilter(tab,site+"/youtubei/v1/player?next=/pagead/ads",Resource.Fetch,tab.Url),"Player requests stay available");
             Expect(!YouTubeAdRequest(host,site,"https://www.youtube.com.other.test/pagead/ads",Resource.Image),"Lookalike host");
@@ -161,11 +211,49 @@ namespace WebX
             await page.ExecuteScriptAsync("skip.classList.add('updated');");
             await CheckPage(page,"Click once, leave media and other buttons alone",
                 "count===1&&otherClicks===0&&video.playbackRate===1&&video.currentTime===0&&!video.muted&&video.paused");
+            // The player can mount Skip outside the first ad module, replace it
+            // during a break, or reveal it through CSS without a DOM mutation.
+            await page.ExecuteScriptAsync(@"skip.hidden=true;
+                const controls=document.createElement('div');
+                controls.innerHTML='<button>Skip</button><a href=#><button class=ytp-skip-ad-button>Skip</button></a>'+
+                    '<div role=link><button class=ytp-skip-ad-button>Skip</button></div>'+
+                    '<form><button class=ytp-ad-skip-button-modern>Skip</button></form>';
+                controls.onclick=e=>{e.preventDefault();otherClicks++};
+                player.append(controls)");
+            await CheckPage(page,"Ignore generic, linked and form controls","otherClicks===0&&count===1");
+            await page.ExecuteScriptAsync(@"let skips=0;
+                const mountSkip=(parent,markup)=>{
+                    const holder=document.createElement('div');
+                    holder.innerHTML=markup;
+                    holder.firstChild.onclick=e=>{e.stopPropagation();skips++};
+                    parent.append(holder);
+                    return holder.firstChild;
+                };
+                const later=mountSkip(controls,'<button class=ytp-ad-skip-button-modern>Skip</button>')");
+            await CheckPage(page,"Skip mounted in a sibling control layer","skips===1&&otherClicks===0");
+            await page.ExecuteScriptAsync(@"later.remove();
+                const modern=mountSkip(controls,'<div class=ytp-skip-ad-button role=button aria-disabled=true>Skip</div>')");
+            await CheckPage(page,"ARIA-disabled Skip is ignored","skips===1");
+            await page.ExecuteScriptAsync("modern.removeAttribute('aria-disabled')");
+            await CheckPage(page,"Replacement Skip enabled during the same break","skips===2");
+            await page.ExecuteScriptAsync(@"controls.remove();
+                const style=document.createElement('style');document.head.append(style);
+                style.sheet.insertRule('.delayed{opacity:0}');
+                const replacement=document.createElement('div');
+                replacement.id='movie_player';replacement.className='ad-interrupting';
+                mountSkip(replacement,'<button class=delayed><span class=ytp-skip-ad-button__text>Skip</span></button>');
+                player.replaceWith(replacement)");
+            await CheckPage(page,"Invisible Skip on a replaced player is ignored","skips===2");
+            await page.ExecuteScriptAsync("style.sheet.deleteRule(0)");
+            await CheckPage(page,"Skip revealed by CSS on an interrupting ad","skips===3");
+            await page.ExecuteScriptAsync("replacement.replaceWith(player);style.remove();player.classList.remove('ad-showing');skip.hidden=false");
             guard.Toggle(host,false);
             ApplyOptions(tab);
             await RefreshPlayerFilters(tab);
             await page.ExecuteScriptAsync("fetch('/pagead/adview?x=2').then(r=>window.adStatus=r.status)");
             await CheckPage(page,"Guard off allows request","window.adStatus===200");
+            await page.ExecuteScriptAsync("fetch('"+matched+"').then(r=>window.disabledStatus=r.status)");
+            await CheckPage(page,"Guard off bypasses playback rules","disabledStatus===200");
             await CheckPage(page,"Guard off leaves dynamic player JSON intact",
                 "JSON.stringify(JSON.parse(switchedPlayer))===switchedPlayer");
             await CheckPage(page,"Guard off restores layout","!hiddenAd()");
@@ -207,6 +295,34 @@ namespace WebX
             Expect(await loaded.Task,"Navigate back to YouTube in the same view");
             await CheckPage(page,"New origin registration precedes the first page script",
                 "firstRead==='streamingData,videoDetails' && firstShorts.entries.length===1");
+
+            const string parentHost="watch.example.test";
+            const string mount=@"window.addEventListener('message',e=>{
+                if(e.origin==='https://www.youtube.com') window.frameKeys=e.data.fixture;
+            });const embed=document.createElement('iframe');embed.src='https://www.youtube.com/embed/fixture';document.body.append(embed)";
+            loaded=new TaskCompletionSource<bool>();
+            page.Navigate("https://"+parentHost+"/");
+            Expect(await loaded.Task,"Independent embedder loaded");
+            await page.ExecuteScriptAsync(mount);
+            await CheckPage(page,"YouTube embed filters first read without touching the surrounding page",
+                "window.frameKeys==='streamingData,videoDetails' && firstRead.includes('adPlacements')");
+            StoreOptions(parentHost,false,new SiteOptions {ads=0});
+            await RefreshPlayerFilters(tab);
+            loaded=new TaskCompletionSource<bool>();
+            page.Reload();
+            Expect(await loaded.Task,"Reload embedding page with Allow ads");
+            await page.ExecuteScriptAsync(mount);
+            await CheckPage(page,"Allow ads on the embedding page leaves its player untouched",
+                "window.frameKeys?.includes('adPlacements')");
+            StoreOptions(parentHost,false,new SiteOptions {ads=1});
+            StoreOptions(host,false,new SiteOptions {ads=0});
+            await RefreshPlayerFilters(tab);
+            loaded=new TaskCompletionSource<bool>();
+            page.Reload();
+            Expect(await loaded.Task,"Reload embedding page with YouTube exception");
+            await page.ExecuteScriptAsync(mount);
+            await CheckPage(page,"Allow ads on YouTube leaves its embedded player untouched",
+                "window.frameKeys?.includes('adPlacements')");
         }
     }
 }

@@ -108,7 +108,7 @@ namespace WebX
                 kind="subdocument";
             }
             var host=Protection.Host(source);
-            if(!guard.Enabled(host,tab.Private) || YouTubePlayback(host,url,e.ResourceContext))return false;
+            if(!guard.Enabled(host,tab.Private))return false;
             var options=Options(host,tab.Private);
             GuardEngine.Decision match=null;
             if(options.ads!=0 && GuardEngine.Info.ok)
@@ -116,6 +116,10 @@ namespace WebX
                 try { match=GuardEngine.Match(url,source,kind,request.Method); }
                 catch(Exception) { /* A malformed result must never stop navigation. */ }
             }
+            // YouTube gets first-party rule matching, including its player API
+            // and video hosts. Only the broad fallback and query rewriting skip
+            // signed playback URLs. Explicit engine blocks still take effect.
+            if((match==null || !match.block) && YouTubePlayback(host,url,e.ResourceContext))return false;
             if(match!=null && match.exception && !match.block &&
                 !MatchExtra(options,url,e.ResourceContext,host))
                 return false;
@@ -146,7 +150,11 @@ namespace WebX
         async Task RefreshPageFilters(Tab owner)
         {
             var host=Protection.Host(owner.Url);
-            var pages=tabs.Where(p=>p.Private==owner.Private && p.Core!=null && host==Protection.Host(p.Url)).ToArray();
+            // A YouTube exception also changes the allowed player origins on
+            // other pages that can create an embedded player in this profile.
+            bool playerOrigin=IsYouTubeHost(host);
+            var pages=tabs.Where(p=>p.Private==owner.Private && p.Core!=null &&
+                (playerOrigin || host==Protection.Host(p.Url))).ToArray();
             foreach(var tab in pages)
             {
                 tab.Filter.Url=null;
@@ -186,10 +194,11 @@ namespace WebX
                 var body=rules.script;
                 rules.script=null; // Only the selectors are needed after registration.
                 if(!AllowSiteScriptlets(origin,Protection.Host(url)))body=null;
-                if(String.IsNullOrEmpty(body) && String.IsNullOrEmpty(policy))return;
-                // A registration survives navigation. Restrict it to this exact
-                // origin and top-level document, even during rapid redirects.
-                var script="(()=>{if(window!==top||location.origin!=="+json.Serialize(origin)+")return;\n";
+                if(String.IsNullOrEmpty(origin))return;
+                // A registration survives navigation. Bind frame filters to
+                // the embedder and keep general site rules in the top document.
+                var script="(()=>{if(window!==top){\n"+PlayerScript(tab,origin)+"\nreturn;}"+
+                    "if(location.origin!=="+json.Serialize(origin)+")return;\n";
                 if(!String.IsNullOrEmpty(policy))
                     script+=@"const apply=()=>{if(!document.head)return false;const m=document.createElement('meta');
                         m.httpEquiv='Content-Security-Policy';m.content="+json.Serialize(policy)+@";
