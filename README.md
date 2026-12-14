@@ -18,7 +18,7 @@
 
 ## Get started
 
-This source tree builds **WebX 0.2.10**. [Download the Windows x64 ZIP](https://github.com/nothoov/WebX/releases/download/v0.2.10/WebX-v0.2.10-Windows-x64.zip) or [get the source](https://github.com/nothoov/WebX/releases/download/v0.2.10/WebX-v0.2.10-Source.zip).
+This source tree builds **WebX 0.2.11**. [Download the Windows x64 ZIP](https://github.com/nothoov/WebX/releases/download/v0.2.11/WebX-v0.2.11-Windows-x64.zip) or [get the source](https://github.com/nothoov/WebX/releases/download/v0.2.11/WebX-v0.2.11-Source.zip).
 
 1. Use the **Windows x64** ZIP to run WebX, or build from this source folder using the steps below.
 2. Extract the entire ZIP and keep the `Licenses` folder with `WebX.exe`.
@@ -163,11 +163,16 @@ A fresh tab at 100% uses direct audio. After boosting, **Reload with direct audi
 
 ![Floating WebX player showing a sample track](Art/Music.png)
 
-Start a song, then click the music note beside the waveform or press **Ctrl+Shift+M**. The floating window stays connected to the playing tab when you switch tabs or minimize WebX. Click the pin to change whether it stays on top. The down arrow sends WebX to the Windows system tray. The diagonal arrow returns to the source tab. Closing the player keeps the song playing.
+Start a song, then click the music note beside the waveform or press **Ctrl+Shift+M**. Close the browser window with **×** to leave the mini player on screen. The original tab and the rest of that window stay running in the background, so a paused song keeps its place too.
+
+- Click **−** on the player or press **Esc** to hide it. Playback continues. Click the WebX tray icon to bring back just the player.
+- Right-click the tray icon for playback controls, **Show WebX** or **Exit WebX**.
+- Click the pin to change whether the player stays on top. The down arrow sends the browser to the tray and the diagonal arrow returns to the playing tab.
+- Closing the player while the browser is open leaves playback running. If you already closed the browser window with **×**, closing the last player exits that WebX window.
 
 While the player has focus, press **Space** to play or pause, **Left** or **Right** to seek, and **Up** or **Down** for volume. Playlists, time, volume and track controls depend on the site. WebX supports standard web media and recognizes players on YouTube, SoundCloud, Apple Music and Spotify. Services can still require a login or restrict playback.
 
-**Settings → System** has separate switches for showing the player on minimize and minimizing WebX to the tray. Both start off. Click the WebX tray icon to restore the window. The player never opens automatically from a private tab. Closing WebX stops playback and closes its player.
+**Settings → System → Keep the mini player open when closing WebX** is on by default. Closing a window without a player, with private tabs, with sites set to clear data on close or after installing a browser update still exits. Closing the source tab stops playback. The separate options for opening the player on minimize and minimizing WebX to the tray start off.
 
 ## Keyboard shortcuts
 

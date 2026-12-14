@@ -68,6 +68,7 @@ namespace WebX
                     // Keep the short file swap on the UI thread so closing cannot interrupt it.
                     package.Install(bytes,Application.ExecutablePath,Program.Data,Application.ProductVersion);
                     installedUpdate=true;
+                    dirty=true;
                     Send(new {kind="updateStatus",status="installed",version=package.Label});
                 } else {
                     var body=await FetchReleaseFile(ReleasePackage.Feed,1024*1024,request.Token);

@@ -107,7 +107,7 @@ function drawHub(box){
         </div>
         <div class="hubfoot">
             ${item('Settings','Settings','data-pane="settings"')}
-            <button title="Close this WebX window" data-cmd="quit">Exit</button>
+            <button title="Stop playback and exit this window" data-cmd="quit">Exit WebX</button>
         </div>`;
     linkGain();
     if($('hub-extensions'))$('hub-extensions').onclick=()=>navigateSettings('webx://settings/extensions');

@@ -154,6 +154,9 @@ function render(next){
     $('start').hidden=!!active.url;
     const audioButton=document.querySelector('#toolbar [data-pane=audio]');
     $('music').hidden=!state.musicTab&&!state.musicSite&&!state.tabs.some(t=>t.audio&&t.hidden===active.hidden);
+    const closeButton=$('close-window');
+    closeButton.title=state.keepPlayer?'Close window and keep mini player':'Close WebX';
+    closeButton.setAttribute('aria-label',closeButton.title);
     audioButton.classList.toggle('boost',state.gain!==100 || state.eqEnabled || !!state.delayMs);
     audioButton.title='Tab volume · '+state.gain+'% · '+(state.eqEnabled?'EQ on':'EQ off')+(state.delayMs?' · '+state.delayMs+' ms':'');
     if(pane==='audio')syncAudioSite();

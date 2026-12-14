@@ -20,11 +20,12 @@ namespace WebX
             public bool noExtensionUpdates {get;set;}
             public bool miniOnMinimize {get;set;}
             public bool minimizeToTray {get;set;}
+            public bool keepPlayer {get;set;}
             public string language {get;set;}
             public string profile {get;set;}
             public int pageZoom {get;set;}
             public string folder {get;set;}
-            public Preferences() { pageZoom=100; }
+            public Preferences() { pageZoom=100; keepPlayer=true; }
         }
         Preferences preferences=new Preferences();
         string profileLabel="";

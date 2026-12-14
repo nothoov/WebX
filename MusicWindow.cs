@@ -15,7 +15,7 @@ namespace WebX
                 Ink=Color.FromArgb(244,246,255), Accent=Color.FromArgb(157,190,255), Line=Color.FromArgb(60,68,91);
             readonly Action<string,double> send;
             readonly ToolTip tips=new ToolTip();
-            readonly MusicButton play,previous,next,speaker,pin,trayButton;
+            readonly MusicButton play,previous,next,speaker,pin,trayButton,closeButton;
             readonly Range seek,volume;
             string source="",song="",artist="",notice="";
             DateTime until;
@@ -51,15 +51,16 @@ namespace WebX
                 int round=2,dark=1;
                 DwmSetWindowAttribute(Handle,20,ref dark,4);
                 DwmSetWindowAttribute(Handle,33,ref round,4);
-                pin=Add("pin",226,6,28,"Turn off always on top",()=>{
+                pin=Add("pin",188,6,28,"Turn off always on top",()=>{
                     TopMost=!TopMost;
                     pin.Checked=TopMost;
                     Describe(pin,TopMost?"Turn off always on top":"Keep on top");
                 });
                 pin.Checked=true;
-                trayButton=Add("tray",256,6,28,"Minimize WebX to tray",()=>send("tray",0));
-                Add("return",286,6,28,"Return to playing tab",()=>send("return",0));
-                Add("close",316,6,28,"Close player and keep listening",Close);
+                trayButton=Add("tray",218,6,28,"Minimize WebX to tray",()=>send("tray",0));
+                Add("return",248,6,28,"Return to playing tab",()=>send("return",0));
+                Add("minimize",286,6,28,"Minimize player to tray (Esc)",()=>send("minimize",0));
+                closeButton=Add("close",316,6,28,"Close player and keep listening",Close);
                 previous=Add("previous",12,135,34,"Previous track",()=>send("previous",0));
                 play=Add("play",51,132,40,"Play",()=>send("toggle",0));
                 next=Add("next",96,135,34,"Next track",()=>send("next",0));
@@ -93,10 +94,11 @@ namespace WebX
                 tips.SetToolTip(bar,caption);
                 return bar;
             }
-            public void BrowserVisibility(bool shown)
+            public void BrowserVisibility(bool shown,bool playerOnly=false)
             {
                 trayButton.Glyph=shown?"tray":"restore";
                 Describe(trayButton,shown?"Minimize WebX to tray":"Show WebX");
+                Describe(closeButton,playerOnly?"Close player and exit WebX":"Close player and keep listening");
             }
             public void Hint(string message)
             {
@@ -155,7 +157,7 @@ namespace WebX
                 g.SmoothingMode=SmoothingMode.AntiAlias;
                 using(var outline=new Pen(Line))g.DrawRectangle(outline,0,0,ClientSize.Width-1,ClientSize.Height-1);
                 g.DrawIcon(Icon,new Rectangle(P(17),P(11),P(19),P(19)));
-                Label(g,source,44,7,177,26,12,Muted,true);
+                Label(g,source,44,7,139,26,12,Muted,true);
                 var saved=g.Save();
                 g.ScaleTransform(scale,scale);
                 // Vinyl label and grooves stay local, even for private tracks.
@@ -192,7 +194,7 @@ namespace WebX
 
             protected override bool ProcessCmdKey(ref Message msg,Keys key)
             {
-                if(key==Keys.Escape){Close();return true;}
+                if(key==Keys.Escape){send("minimize",0);return true;}
                 if(key==Keys.Space){send("toggle",0);return true;}
                 if(key==Keys.Left || key==Keys.Right)
                 {
@@ -307,6 +309,7 @@ namespace WebX
                                 new Point(7,3),new Point(-7,3),new Point(-4,-1),new Point(-4,-6)});
                             g.DrawLine(pen,0,3,0,9);break;
                         case "tray":g.DrawLine(pen,-7,6,7,6);g.DrawLine(pen,-4,-3,0,1);g.DrawLine(pen,4,-3,0,1);break;
+                        case "minimize":g.DrawLine(pen,-6,0,6,0);break;
                         case "restore":g.DrawRectangle(pen,-7,-6,14,12);g.DrawLine(pen,-7,-2,7,-2);break;
                         case "return":
                             g.DrawLines(pen,new[]{new Point(-1,-6),new Point(-7,-6),new Point(-7,7),new Point(6,7),new Point(6,1)});

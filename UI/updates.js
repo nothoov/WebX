@@ -11,7 +11,7 @@ function refreshUpdates(){
     const busy=installing || updateState==='checking';
     const label=offered?'WebX '+updateVersion+' is available. Install now and reopen when you’re ready.':
         installing?'Downloading and checking the Windows package…':
-        done?'WebX '+updateVersion+' installed. Close all windows and reopen to finish.':
+        done?'WebX '+updateVersion+' installed. Exit WebX from each window or tray icon and reopen to finish.':
         updateState==='checking'?'Looking for a newer release…':
         updateState==='current'?'No newer release is available.':
         updateState==='error'?'Couldn’t check releases. Try again later.':

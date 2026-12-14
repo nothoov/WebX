@@ -94,7 +94,7 @@ namespace WebX
         {
             var request=(HttpWebRequest)WebRequest.Create(url);
             request.Method="GET";
-            request.UserAgent="WebX/0.2.10";
+            request.UserAgent="WebX/0.2.11";
             request.Timeout=request.ReadWriteTimeout=30000;
             request.AllowAutoRedirect=false;
             request.UseDefaultCredentials=false;

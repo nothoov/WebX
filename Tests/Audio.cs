@@ -175,9 +175,44 @@ namespace WebX
             var paused = await ReadTrack(active, null);
             Check(paused != null && !paused.playing && paused.volume == 0.375 && Math.Abs(paused.position-1.5) < .01,
                 "Frame commands preserve parent volume and position");
+            TestPlayerWindow(paused);
             await page.ExecuteScriptAsync("embedded.remove(); navigator.mediaSession.metadata=null; player.volume=1");
             Check(await MusicScript(active, null, "play", main.index, 0) == "true", "Music resumes the parent");
             await AwaitAudio(page, "!player.paused && !window[key]", "Music playback stays direct");
+        }
+
+        void TestPlayerWindow(Track paused)
+        {
+            string command=null;
+            Check(!CanKeepPlayer(),"No player means a normal exit");
+            using(var window=new MusicWindow(Icon,(name,value)=>command=name,Screen.PrimaryScreen.WorkingArea,null))
+            {
+                music=window;
+                musicTab=active;
+                tabs.Add(active);
+                window.Opacity=0;
+                window.Display(paused,active,true);
+                window.Show();
+                Check(CanKeepPlayer(),"Keep a paused player on window close");
+                window.BrowserVisibility(false,true);
+                ((Button)window.Controls["minimize"]).PerformClick();
+                Check(command=="minimize" && !window.IsDisposed,"Minimize player is independent of browser and close");
+                Check(window.Controls["close"].AccessibleName.Contains("exit WebX"),"Last player explains exit");
+                window.Hide();
+                Check(CanKeepPlayer(),"Minimized player survives browser close");
+                tabs.Add(new Tab{Private=true});
+                Check(!CanKeepPlayer(),"A private tab prevents keeping this window running");
+                tabs.RemoveAt(tabs.Count-1);
+                preferences.keepPlayer=false;
+                Check(!CanKeepPlayer(),"Respect close preference");
+                preferences.keepPlayer=true;
+                installedUpdate=true;
+                Check(!CanKeepPlayer(),"Finish browser update on close");
+                installedUpdate=false;
+                music=null;
+                musicTab=null;
+                tabs.Remove(active);
+            }
         }
 
         async Task TestMiniPlayer(CoreWebView2 page)

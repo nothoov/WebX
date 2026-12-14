@@ -209,7 +209,8 @@ namespace WebX
                         break;
                     case "min": WindowState = FormWindowState.Minimized; break;
                     case "max": WindowState = WindowState == FormWindowState.Maximized ? FormWindowState.Normal : FormWindowState.Maximized; break;
-                    case "quit": Close(); break;
+                    case "closeWindow": Close(); break;
+                    case "quit": ExitWebX(); break;
                     case "full": Fullscreen(); break;
                     case "enterFull": SetFullscreen(true,false); break;
                     case "exitFull": SetFullscreen(false,false); break;

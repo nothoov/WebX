@@ -126,6 +126,12 @@ namespace WebX
                 DismissContext();
                 if (!finishing)
                 {
+                    if(e.CloseReason==CloseReason.UserClosing && ready && Visible &&
+                        !exitingWindow && CanKeepPlayer() && KeepPlayerOnly())
+                    {
+                        e.Cancel=true;
+                        return;
+                    }
                     if(e.CloseReason==CloseReason.UserClosing && !ConfirmDownloadExit(false)){
                         e.Cancel=true;return;
                     }
@@ -302,6 +308,7 @@ namespace WebX
                 kind = "state", active = a.Id, hasLogin=HasLogin(a), folder=FolderName(), extensionsReady, gain = a.Gain,
                 musicTab=musicTab==null || musicTab.Private!=a.Private ? 0 : musicTab.Id,
                 musicSite=MusicSite(a),
+                keepPlayer=CanKeepPlayer(),
                 storeId = !a.Private && !a.Busy ? ExtensionStore.ListingId(a.Url) : null,
                 sideTab=sideTab==null?0:sideTab.Id, splitPercent, rightFocused, engineRules=GuardEngine.Info.rules,
                 eqEnabled = a.EqEnabled, bands = a.Bands, delayMs = a.DelayMs, privateWindow, options = Options(a), startup = !Environment.GetCommandLineArgs().Skip(1).Any(),

@@ -2,7 +2,7 @@
 'use strict';
 const initialPrefs={wall:'dusk',memory:0,side:false,light:false,clock:true,quick:true,engine:'Google',startup:'new',fullurl:false,
     strictDefault:false,saveHistory:true,videoResume:true,language:'',autofill:false,passwords:false,ask:false,folder:'',pageZoom:100,
-    miniOnMinimize:false,minimizeToTray:false,
+    miniOnMinimize:false,minimizeToTray:false,keepPlayer:true,
     large:false,compact:false,collapsed:false,motion:false,blank:false,autoUpdates:true,extensionUpdates:true,bookmarkBar:false,profileName:'',profileIcon:'🌎'};
 const settingPaths={home:'',look:'appearance',defaults:'defaultbrowser',guard:'guard',privacy:'privacy',search:'search',extensions:'extensions',
     permissions:'permissions',autofill:'autofill',language:'languages',files:'downloads',access:'accessibility',system:'system',reset:'reset',about:'help'};
@@ -81,6 +81,7 @@ function updatePreferences(){
     send('prefs',{prefs:{autofill,passwords,ask,strictDefault,language,pageZoom:+pageZoom,folder,
         noHistory:!prefs.saveHistory,noVideoResume:!prefs.videoResume,noExtensionUpdates:!prefs.extensionUpdates,
         miniOnMinimize:!!prefs.miniOnMinimize,minimizeToTray:!!prefs.minimizeToTray,
+        keepPlayer:prefs.keepPlayer!==false,
         profile:prefs.profileName?`${prefs.profileIcon} ${prefs.profileName}`:''}});
 }
 const settingRow=(name,desc,control)=>`<div class="wx-row"><div class="wx-label"><strong>${name}</strong><p>${desc}</p></div>${control}</div>`;

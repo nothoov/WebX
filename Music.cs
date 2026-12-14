@@ -40,10 +40,79 @@ namespace WebX
         Track track;
         readonly Timer musicClock=new Timer {Interval=1000};
         int musicRevision;
-        bool readingTrack, minimized;
+        bool readingTrack, minimized, playerOnly, exitingWindow;
         Point? musicLocation;
         NotifyIcon tray;
         ContextMenuStrip trayMenu;
+        ToolStripItem trayPlayer,trayPlay,trayPrevious,trayNext;
+
+        // Keep the source WebView alive for the independent player, including
+        // while paused. Explicit Exit, system shutdown and private data cleanup
+        // always go through the normal browser shutdown path.
+        bool CanKeepPlayer()
+        {
+            return preferences.keepPlayer && !installedUpdate && music!=null && !music.IsDisposed && musicTab!=null &&
+                musicTab.Core!=null && !privateWindow && !tabs.Any(t=>t.Private || ForgetOrigin(t)!=null);
+        }
+
+        bool KeepPlayerOnly()
+        {
+            MinimizeToTray();
+            if(Visible || tray==null || !tray.Visible)return false;
+            playerOnly=true;
+            music.BrowserVisibility(false,true);
+            return true;
+        }
+
+        void ExitWebX()
+        {
+            if(finishing || exitingWindow || IsDisposed)return;
+            if((!Visible || WindowState==FormWindowState.Minimized) && transfers.Any(t=>t.Pending))RestoreFromTray();
+            exitingWindow=true;
+            try {Close();}
+            finally {exitingWindow=false;} // A download prompt can cancel closing.
+        }
+
+        void MinimizePlayer()
+        {
+            if(music==null || !music.Visible || !EnsureTray())return;
+            music.Hide();
+            musicClock.Stop();
+            UpdateTray();
+        }
+
+        void ShowPlayer()
+        {
+            if(music==null){OpenMusic(false);return;}
+            if(!music.Visible)
+            {
+                music.Show();
+                musicClock.Start();
+                ReadMusic();
+            }
+            music.Activate();
+            UpdateTray();
+        }
+
+        void TrayClick()
+        {
+            if(music!=null && !music.Visible)ShowPlayer();
+            else RestoreFromTray();
+        }
+
+        void UpdateTray()
+        {
+            if(tray==null || IsDisposed || finishing)return;
+            bool hidden=music!=null && !music.Visible;
+            tray.Visible=!Visible || hidden;
+            tray.Text=hidden?"WebX · Show mini player":"WebX · Show browser";
+            trayPlayer.Text=music==null?"Open music player":hidden?"Show mini player":"Minimize mini player";
+            bool controls=track!=null && musicTab!=null && !musicTab.Private && track.Navigation==musicTab.Navigation;
+            trayPlay.Visible=controls && track.canPlay;
+            trayPlay.Text=controls && track.playing?"Pause":"Play";
+            trayPrevious.Visible=controls && track.canPrevious;
+            trayNext.Visible=controls && track.canNext;
+        }
 
         // No metadata, URLs or tab titles are sent to the system tray.
         void MinimizeToTray()
@@ -54,40 +123,53 @@ namespace WebX
             PlaceInTray();
         }
 
-        void PlaceInTray()
+        bool EnsureTray()
         {
-            if(!Visible || WindowState!=FormWindowState.Minimized || !ready || finishing)return;
+            if(!ready || finishing || IsDisposed)return false;
             try
             {
                 if(tray==null)
                 {
                     trayMenu=new ContextMenuStrip();
                     trayMenu.Items.Add("Show WebX",null,(s,e)=>RestoreFromTray());
-                    trayMenu.Items.Add("Music player",null,(s,e)=>OpenMusic(false));
-                    var toggle=trayMenu.Items.Add("Play",null,(s,e)=>MusicCommand("toggle",0));
+                    trayPlayer=trayMenu.Items.Add("Open music player",null,(s,e)=>{
+                        if(music!=null && music.Visible)MinimizePlayer();
+                        else ShowPlayer();
+                    });
+                    trayPrevious=trayMenu.Items.Add("Previous track",null,(s,e)=>MusicCommand("previous",0));
+                    trayPlay=trayMenu.Items.Add("Play",null,(s,e)=>MusicCommand("toggle",0));
+                    trayNext=trayMenu.Items.Add("Next track",null,(s,e)=>MusicCommand("next",0));
                     trayMenu.Opening+=(s,e)=>{
-                        toggle.Visible=track!=null && track.canPlay && musicTab!=null && !musicTab.Private;
-                        toggle.Text=toggle.Visible && track.playing?"Pause":"Play";
+                        UpdateTray();
+                        if(music!=null && !music.Visible)ReadMusic();
                     };
                     trayMenu.Items.Add(new ToolStripSeparator());
-                    trayMenu.Items.Add("Exit WebX window",null,(s,e)=>{RestoreFromTray();Close();});
+                    trayMenu.Items.Add("Exit WebX",null,(s,e)=>ExitWebX());
                     tray=new NotifyIcon {Icon=Icon,Text="WebX",ContextMenuStrip=trayMenu};
-                    tray.MouseClick+=(s,e)=>{if(e.Button==MouseButtons.Left)RestoreFromTray();};
+                    tray.MouseClick+=(s,e)=>{if(e.Button==MouseButtons.Left)TrayClick();};
                 }
                 tray.Visible=true;
-                Hide();
-                if(music!=null)music.BrowserVisibility(false);
+                return tray.Visible;
             }
-            catch(Exception){RestoreFromTray();Notify("WebX couldn’t move to the system tray.");}
+            catch(Exception){Notify("WebX couldn’t move to the system tray.");return false;}
+        }
+
+        void PlaceInTray()
+        {
+            if(!Visible || WindowState!=FormWindowState.Minimized || !EnsureTray())return;
+            Hide();
+            if(music!=null)music.BrowserVisibility(false,playerOnly);
+            UpdateTray();
         }
 
         void RestoreFromTray()
         {
             if(IsDisposed || finishing)return;
+            playerOnly=false;
             if(!Visible)Show();
             if(WindowState==FormWindowState.Minimized)
                 WindowState=wasMaximized ? FormWindowState.Maximized : FormWindowState.Normal;
-            if(tray!=null)tray.Visible=false;
+            UpdateTray();
             if(music!=null)music.BrowserVisibility(true);
             Activate();
         }
@@ -100,7 +182,8 @@ namespace WebX
             minimized=now;
             if(!now)
             {
-                if(tray!=null)tray.Visible=false;
+                playerOnly=false;
+                UpdateTray();
                 if(music!=null)music.BrowserVisibility(true);
                 return;
             }
@@ -108,7 +191,7 @@ namespace WebX
                 if(!ready || finishing || WindowState!=FormWindowState.Minimized)return;
                 if(preferences.miniOnMinimize && music==null)MusicOnMinimize();
                 if(preferences.minimizeToTray)PlaceInTray();
-                if(music!=null)music.BrowserVisibility(false);
+                if(music!=null)music.BrowserVisibility(false,playerOnly);
             });
         }
 
@@ -155,7 +238,7 @@ namespace WebX
                 if(!automatic){RestoreFromTray();Notify("Play a song or video in a tab first.");}
                 return;
             }
-            if(source==musicTab && music!=null){music.Activate();return;}
+            if(source==musicTab && music!=null){ShowPlayer();return;}
             CloseMusic();
             musicTab=source;
             Wake(source);
@@ -172,6 +255,11 @@ namespace WebX
                 musicRevision++;
                 readingTrack=false;
                 if(tabs.Contains(source) && !finishing && !IsDisposed)LowerTarget(source);
+                if(ready && !finishing)
+                {
+                    UpdateTray();
+                    if(playerOnly)Later(()=>{if(playerOnly && music==null)ExitWebX();});
+                }
                 dirty=true;
             };
             window.BrowserVisibility(Visible && WindowState!=FormWindowState.Minimized);
@@ -179,6 +267,7 @@ namespace WebX
             // This is deliberately an independent window. Owned forms are
             // automatically hidden by Windows when their owner is minimized.
             window.Show();
+            UpdateTray();
             if(!automatic)window.Activate();
             musicClock.Tick+=MusicTick;
             musicClock.Start();
@@ -186,7 +275,7 @@ namespace WebX
             ReadMusic();
         }
 
-        void MusicTick(object sender,EventArgs e){ReadMusic();}
+        void MusicTick(object sender,EventArgs e){if(music!=null && music.Visible)ReadMusic();}
 
         void CloseMusic(){if(music!=null)music.Close();}
 
@@ -254,6 +343,7 @@ namespace WebX
                 if(result!=null)result.Navigation=navigation;
                 musicClock.Interval=result==null?2500:result.playing?900:1400;
                 music.Display(result,t,true);
+                if(tray!=null && tray.Visible)UpdateTray();
             }
             catch(Exception){if(revision==musicRevision && music!=null)music.Hint("Unable to read this player");}
             finally{if(revision==musicRevision)readingTrack=false;}
@@ -266,8 +356,10 @@ namespace WebX
             if(t==null || finishing || IsDisposed)return;
             switch(action)
             {
+                case "minimize": MinimizePlayer();return;
                 case "return":
                     RestoreFromTray();
+                    if(manager && active==t)Shell("dismiss");
                     if(tabs.Contains(t))SelectTab(t);
                     CloseMusic();
                     return;
