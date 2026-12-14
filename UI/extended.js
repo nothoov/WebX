@@ -103,8 +103,17 @@ function defaultBrowserStatus({http,https}){
 }
 function extendedMarkup(key){
     switch(key){
-        case 'extensions':return settingRow('Browser extensions','Install a compatible unpacked extension from a folder you trust. Extensions are available in regular tabs.',act('add','Load unpacked'))+
-            `<div class="wx-row wx-stack" id="addons"><p>Open Extensions to load your installed extensions.</p></div>`;
+        case 'extensions':return `<div class="wx-row wx-stack" data-match="install extension archive unpacked manifest">
+            <div class="wx-label"><strong>Add an extension</strong>
+                <p>Use a Manifest V3 release from a developer you trust. WebX keeps a copy of ZIP installs. Unpacked folders must stay in place.</p></div>
+            <div class="wx-url"><button id="option-zip" class="wx-action wx-primary">${icon('Plus')}Install ZIP</button>
+                <button id="option-add" class="wx-action">${icon('FolderOpen')}Load unpacked</button></div>
+            <p id="addon-status" role="status" hidden></p></div>
+            <div class="wx-row wx-stack" data-match="installed extensions options disable remove">
+                <div class="wx-label"><strong>Installed in regular tabs</strong></div>
+                <div id="addons"><p>Open Extensions to view your list.</p></div></div>
+            <div class="wx-row"><div class="wx-label"><strong>Compatibility</strong>
+                <p>Reload pages after changes. WebX can’t install from browser stores or show toolbar buttons. The Open button launches a separate window, so actions that need the current tab may fail.</p></div></div>`;
         case 'autofill':return settingRow('WebX passwords','Add or edit logins and choose which accounts sign in automatically. Use the key in the address bar to fill a saved login.',act('logins','Manage passwords'))+
             settingRow('Import passwords','Choose a CSV exported from your password manager. WebX previews the count before importing. Delete the unencrypted CSV afterward.',act('import-logins','Import CSV'))+
             settingRow('Offer to save passwords','Let WebView2 save new logins in regular tabs. These are stored separately from WebX passwords.',switchPref('passwords','Offer to save passwords'))+
@@ -124,26 +133,43 @@ function extendedMarkup(key){
 }
 function getExtensions(){
     if(!$('addons'))return;
+    $('option-zip').disabled=$('option-add').disabled=active.hidden||!state.extensionsReady;
     if(active.hidden||!state.extensionsReady){
-        $('option-add').disabled=true;
         $('addons').textContent=active.hidden?'Open a regular tab to manage extensions.':'Close all WebX windows and reopen WebX to enable extensions.';
         return;
     }
     $('addons').textContent='Checking installed extensions…';
     send('extensions',{field:'list'});
 }
-function renderExtensions(items){
+function extensionAction(field,value){
+    if(active.hidden||!state.extensionsReady)return;
+    const note=$('addon-status');
+    note.hidden=false;
+    note.textContent=field==='zip'||field==='add'?'Waiting for extension…':'Updating extensions…';
+    for(const button of document.querySelectorAll('#wx-extensions-group .wx-sheet button'))button.disabled=true;
+    send('extensions',{field,value});
+}
+function renderExtensions({items,status}){
     if(!$('addons'))return;
-    $('addons').innerHTML=items.length?items.map(e=>`<div class="line"><b>${esc(e.name)}</b>
-        <button class="switch" role="switch" aria-label="${esc(e.name)}" aria-checked="${e.enabled}" data-ext="${e.enabled?'disable':'enable'}" data-eid="${esc(e.id)}"></button>
-        <button class="btn" title="Remove" data-ext="remove" data-eid="${esc(e.id)}">${icon('Trash2')}</button></div>`).join(''):'<p>No extensions installed.</p>';
-    $('addons').querySelectorAll('[data-ext]').forEach(el=>el.onclick=()=>send('extensions',{field:el.dataset.ext,value:el.dataset.eid}));
+    if(active.hidden||!state.extensionsReady){getExtensions();return}
+    $('option-add').disabled=$('option-zip').disabled=false;
+    $('addon-status').hidden=!status;
+    $('addon-status').textContent=status||'';
+    $('addons').innerHTML=items.length?items.map(e=>`<div class="addon" data-eid="${esc(e.id)}">
+        <div class="wx-label"><strong dir="auto">${esc(e.name)}</strong><p>${e.enabled?'Enabled':'Disabled'}</p></div>
+        ${e.enabled&&e.popup?'<button class="wx-action" data-ext="popup">Open</button>':''}
+        ${e.enabled&&e.options?'<button class="wx-action" data-ext="options">Options</button>':''}
+        <button class="switch" role="switch" aria-label="${esc(e.name)}" aria-checked="${e.enabled}" data-ext="${e.enabled?'disable':'enable'}"></button>
+        <button class="btn" title="Remove" aria-label="Remove ${esc(e.name)}" data-ext="remove">${icon('Trash2')}</button></div>`).join(''):'<p>No extensions installed.</p>';
+    $('addons').querySelectorAll('[data-ext]').forEach(el=>el.onclick=()=>extensionAction(el.dataset.ext,el.closest('.addon').dataset.eid));
 }
 function bindExtendedSettings(){
     send('defaultStatus');
     $('option-default').onclick=()=>send('defaultApps');
     $('option-pin').onclick=()=>send('pin');
-    $('option-add').onclick=()=>send('extensions',{field:'add'});
+    $('option-add').onclick=()=>extensionAction('add');
+    $('option-zip').onclick=()=>extensionAction('zip');
+    if(active.hidden||!state.extensionsReady)getExtensions();
     $('option-logins').onclick=()=>send('logins',{field:'manage',light:prefs.light,id:active.id});
     $('option-import-logins').onclick=()=>send('logins',{field:'import',light:prefs.light,id:active.id});
     $('option-folder').onclick=()=>send('chooseDownloads');

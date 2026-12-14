@@ -99,6 +99,7 @@ function drawHub(box){
           </div>
         </div>
         ${active.url?item('Search','Find in page','data-cmd="find"','Ctrl+F')+item('Printer','Print','data-cmd="print"','Ctrl+P')+item('Share2','Save and share','data-pane="share"',icon('ChevronRight'))+'<hr>':''}
+        ${active.hidden?'':item('LayoutGrid','Extensions','id="hub-extensions"',icon('ChevronRight'))}
         ${item('Gauge','Memory saver','data-pane="memory"',['Off','Balanced','Maximum'][prefs.memory])}
         ${active.url?item('Columns2','Split view','data-pane="split"',state.sideTab?'On':icon('ChevronRight')):''}
         ${item('Eraser','Delete browsing data','data-pane="erase"','Ctrl+Shift+Del')}
@@ -109,6 +110,7 @@ function drawHub(box){
             <button title="Close this WebX window" data-cmd="quit">Exit</button>
         </div>`;
     linkGain();
+    if($('hub-extensions'))$('hub-extensions').onclick=()=>navigateSettings('webx://settings/extensions');
     $('hub-eq').onclick=()=>{show('audio');$('eq-toggle').focus()};
     syncZoom();
     syncGuardSummary();

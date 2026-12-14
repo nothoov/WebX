@@ -7,7 +7,7 @@ const test = require('node:test');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const scripts = ['context.js', 'shell.js', 'recovery.js'].map(filename =>
+const scripts = ['bookmark-sync.js', 'context.js', 'shell.js', 'recovery.js'].map(filename =>
     new vm.Script(fs.readFileSync(path.join(__dirname, '../UI', filename), 'utf8'), {filename}));
 
 const noop = () => {};

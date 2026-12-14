@@ -19,6 +19,16 @@ function profileMarkup() {
             </div>
         </form>
     </div>
+    <div class="wx-row" data-match="sync bookmarks across devices computers shared folder onedrive dropbox">
+        <div class="wx-label"><strong>Bookmark sync</strong>
+            <p>Choose the same private folder on each PC. A service like OneDrive keeps the folder in sync.</p>
+            <p id="sync-status" role="status"></p></div>
+        <div class="wx-url">
+            <button class="wx-action" id="sync-connect" disabled>Choose folder</button>
+            <button class="wx-action" id="sync-now" hidden>Sync now</button>
+            <button class="wx-action" id="sync-stop" hidden>Disconnect</button>
+        </div>
+    </div>
     <div class="wx-row" data-match="import browser favorites history bookmarks migrate passwords logins brave">
         <div class="wx-label"><strong>Import from another browser</strong>
             <p>${active.hidden?'Open a regular tab to import your data.':'Bring your history and bookmarks into WebX on this device.'}</p></div>
@@ -267,6 +277,7 @@ function bindTransfer(){
 }
 
 function bindProfile() {
+    bindBookmarkSync();
     bindTransfer();
     const field = $('wx-profile-name'), avatar = $('wx-avatar');
     const choices = $('wx-avatars').querySelectorAll('button');

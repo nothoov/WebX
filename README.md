@@ -18,7 +18,7 @@
 
 ## Get started
 
-This source tree builds **WebX 0.2.6**. [Download the Windows x64 ZIP](https://github.com/nothoov/WebX/releases/download/v0.2.6/WebX-v0.2.6-Windows-x64.zip) or [get the source](https://github.com/nothoov/WebX/releases/download/v0.2.6/WebX-v0.2.6-Source.zip).
+This source tree builds **WebX 0.2.7**. [Download the Windows x64 ZIP](https://github.com/nothoov/WebX/releases/download/v0.2.7/WebX-v0.2.7-Windows-x64.zip) or [get the source](https://github.com/nothoov/WebX/releases/download/v0.2.7/WebX-v0.2.7-Source.zip).
 
 1. Use the **Windows x64** ZIP to run WebX, or build from this source folder using the steps below.
 2. Extract the entire ZIP and keep the `Licenses` folder with `WebX.exe`.
@@ -41,6 +41,24 @@ WebX accepts local UTF-8 password CSV files up to 16 MiB with `url`, `username` 
 On a matching site, select the **key** in the address bar to fill a supported form. To allow automatic sign-in, choose **Manage passwords → Edit login → Sign in automatically → Save** and confirm the site. This starts off for every import. Only one account per site can sign in automatically. WebX tries once per site in a regular window, on a focused page with a recognizable username and password form that submits to the same HTTPS site.
 
 Active sessions, cookies and passkeys stay in the original browser. Some sites use separate login steps, single sign-on or extra verification. Complete those steps on the site. Private tabs have no access to WebX passwords.
+
+### Sync bookmarks between PCs
+
+Sync starts off. In a regular window, open **Settings → Get started → Bookmark sync → Choose folder**. Select a private folder that already syncs between your PCs through a service such as OneDrive. Choose that same folder in WebX on the other PC.
+
+WebX merges web bookmarks by URL. It checks for changes after edits and about once a minute while a regular tab is active. Use **Sync now** to check immediately. Allow time for your folder service to transfer the files. Title changes and deletions sync too. If two devices rename the same link offline, they settle on one title. **Disconnect** keeps your local bookmarks and leaves the folder files in place.
+
+**Keep this folder private.** The JSON files contain readable titles and full URLs, which can include personal links. Anyone with write access can change your bookmarks. Bookmarks you save in private tabs join the same collection. Passwords, history, cookies, open tabs and extensions stay out of these files. Each profile writes its own file, with a limit of 10,000 bookmarks and 4 MiB per file.
+
+### Install extensions
+
+In a regular window, choose **Menu → Extensions** or enter `webx://settings/extensions`. Use a Manifest V3 release from a developer you trust.
+
+1. Select **Install ZIP** to keep a local copy, or **Load unpacked** to use a folder that contains `manifest.json`. Keep an unpacked folder in place and unchanged.
+2. Review the permissions. If you trust the extension, select **Trust and add**, then reload the website.
+3. Use **Open** or **Options** when the extension provides these pages. If an extension installed before v0.2.7 is missing these controls, load its original folder again.
+
+WebX uses [WebView2’s extension API](https://learn.microsoft.com/en-us/microsoft-edge/webview2/reference/winrt/microsoft_web_webview2_core/corewebview2profile#addbrowserextensionasync). Browser stores, CRX installation and native toolbar actions are unavailable. An extension page opens in a separate window. Extensions that expect the active website in that window may have limited functionality. Extensions only run in regular tabs.
 
 ### Resume tabs and videos
 
@@ -114,7 +132,7 @@ WebX saves batch downloads under unique names. Certain executable and shortcut f
 | New tab | Choose Dusk, Aurora or Slate. Show or hide the clock, edit shortcuts or start with a blank page. |
 | Search | Click the empty address bar or press Ctrl+L to see up to five recent visits when history is on. Type to search tabs, shortcuts, bookmarks and history locally. Choose a result with the arrow keys and Enter. Try `@gh webview2` for GitHub or `@wiki astronomy` for Wikipedia. Right-click the address bar to copy a clean link or manage site search. |
 | Profile | Edit your local name and icon, import bookmarks from HTML, or export bookmarks and selected preferences as JSON. Backups exclude history, passwords and cookies. |
-| Extensions | Load compatible unpacked extensions from trusted folders in a regular profile. Store installation and extension toolbar popups are unavailable. |
+| Extensions | [Install ZIPs or unpacked folders](#install-extensions), open supported controls and manage extensions in regular tabs. |
 
 <p align="center">
   <a href="Art/Menu.png"><img src="Art/Menu.png" width="49%" alt="WebX menu"></a>
@@ -187,6 +205,8 @@ For additional tests on Windows, run these commands after the build. They reuse 
 .\Tests\YouTubeGuard.ps1
 .\Tests\Zoom.ps1
 .\Tests\Audio.ps1
+.\Tests\Extensions.ps1
+node Tests/BookmarkUI.cjs
 ```
 
 The sign-in tests use generated logins and a local page. Video tests close and reopen a separate test profile with a generated clip. Use `.\Tests\Audio.ps1 -MiniPlayer` for picture-in-picture. After installing the optional media tools, `.\Tests\NativeDownloads.ps1 -Media` converts a generated clip over loopback. With Node.js 24 installed, run `node Tests/Session.js` for tab restoration, `node Tests/AddressMatches.cjs` for address suggestions and `node Rules/Guard/rebuild.cjs --verify` to verify the bundled lists.

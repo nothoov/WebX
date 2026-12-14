@@ -117,7 +117,7 @@ function drawSettings(box) {
         files: extendedMarkup('files'),
         access: extendedMarkup('access'),
         reset: extendedMarkup('reset'),
-        about: row('WebX','Version 0.2.6 · Windows x64','<img class="wx-logo" src="mark.png" alt="">','version')
+        about: row('WebX','Version 0.2.7 · Windows x64','<img class="wx-logo" src="mark.png" alt="">','version')
             + updateMarkup()
             + togglePref('autoUpdates','Check for updates automatically','Check nothoov/WebX on GitHub once a day while WebX is open. You decide when to install.','browser upgrades')
             + row('Discord support','Get help and share feedback with the WebX community.',
@@ -171,6 +171,7 @@ function drawSettings(box) {
     let current = settingsCategory();
     if (!categories.some(([key]) => key === current)) current = 'home';
     let lastRoute;
+    let searchedExtensions=false;
     function browse() {
         $('resetcheck').hidden = true;
         if (current !== lastRoute) {
@@ -193,6 +194,10 @@ function drawSettings(box) {
                 if (!el.hidden) {matched = true; count++;}
             }
             section.hidden = !matched;
+            if(key==='extensions'&&current!=='extensions'){
+                if(terms.length&&matched&&!searchedExtensions)getExtensions();
+                searchedExtensions=matched;
+            }
         }
         bindPermissions();
         $('wx-title').textContent = terms.length ? `${count} search result${count===1?'':'s'}` : categories.find(c=>c[0]===current)[2];

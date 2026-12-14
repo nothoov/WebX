@@ -250,7 +250,9 @@ namespace WebX
                 host.WebResourceRequested += Serve;
                 host.WebMessageReceived += (s,e) => {
                     if (e.Source != Home) return;
-                    var command = json.Deserialize<Command>(e.WebMessageAsJson);
+                    Command command;
+                    try { command = json.Deserialize<Command>(e.WebMessageAsJson); }
+                    catch (ArgumentException) { Notify("WebX couldn’t process this request."); return; }
                     Later(() => HandleCommand(command));
                 };
                 host.Navigate(Home);
@@ -270,7 +272,7 @@ namespace WebX
                 case "index.html": type = "text/html; charset=utf-8"; break;
                 case "grabber.css": case "permissions.css": case "downloads.css": case "recovery.css": case "updates.css": case "navigation.css":
                 case "library.css": case "theme.css": case "settings.css": case "profile.css": case "panels.css": type = "text/css"; break;
-                case "library.js": case "grabber.js": case "permissions.js": case "downloads.js": case "recovery.js": case "updates.js": case "navigation.js":
+                case "bookmark-sync.js": case "library.js": case "grabber.js": case "permissions.js": case "downloads.js": case "recovery.js": case "updates.js": case "navigation.js":
                 case "settings.js": case "profile.js": case "extended.js": case "hub.js": case "shell.js": case "sites.js": case "context.js": case "brands.js": case "icons.js": case "search.js": case "addressbar.js": type = "text/javascript; charset=utf-8"; break;
                 case "mark.png": type = "image/png"; break;
                 case "dusk.jpg": type = "image/jpeg"; break;

@@ -18,6 +18,7 @@ namespace WebX
             public bool manager {get;set;}
             public bool history {get;set;}
             public bool bookmarks {get;set;}
+            public BookmarkSync.Item[] items {get;set;}
             public string[] links {get;set;}
             public string field {get;set;}
             public string package {get;set;}
@@ -72,6 +73,7 @@ namespace WebX
                     case "logins": if (t==active) LoginCommand(t,c.field,c.light); break;
                     case "library": LibraryCommand(c); break;
                     case "permissions": await ManagePermissions(t,c); break;
+                    case "bookmarkSync": await SyncBookmarks(c); break;
                     case "webxUpdate": WebXUpdate(c.field); break;
                     case "acceleration": SetAcceleration(c.index != 0); break;
                     case "chooseDownloads": ChooseDownloads(); break;

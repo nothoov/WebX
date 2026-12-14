@@ -317,7 +317,10 @@ body.lessMotion .quick .tile{transform:none}
     .quick .tile:is(:hover,:focus-visible),.quick:hover .tile{transform:none}
 }
 .folderpath{user-select:text;overflow-wrap:anywhere}
-#addons .line b{overflow-wrap:anywhere}
+#addons .addon{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding-block:8px}
+#addons .addon+.addon{border-top:1px solid var(--border);margin-top:6px;padding-top:16px}
+#panel.catalog #content #addon-status{color:var(--blue);overflow-wrap:anywhere}
+#panel.catalog :is(#wx-extensions-group,#wx-home-group) .wx-url:has(>.wx-action:first-child){flex-wrap:wrap}
 #panel .wx-action:disabled{opacity:.52}
 
 

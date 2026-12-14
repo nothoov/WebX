@@ -6,8 +6,10 @@ const icon = name => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
 const esc = s => String(s ?? '').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
 const read = (k, fallback) => { try {return JSON.parse(localStorage.getItem(k)) ?? fallback} catch{return fallback} };
 const save = (k,value) => {
-    try {localStorage.setItem(k,JSON.stringify(value));return true}
+    try {localStorage.setItem(k,JSON.stringify(value))}
     catch {toast("WebX couldn't save your changes");return false}
+    if(k==='bookmarks')bookmarkEdited();
+    return true;
 };
 const providers=['Google','DuckDuckGo','Bing'];
 const prefs = {...initialPrefs,...read('preferences',{})};
@@ -127,6 +129,7 @@ function render(next){
     const tabCount=state.tabs.length;
     const old=state.tabs.map(t=>t.url).join(' ');
     state=next;active=state.tabs.find(t=>t.id===state.active);
+    if(changed)checkBookmarkSync();
     if(changed){syncDownloads();refreshUpdates()}
     if(!changed && pane==='siteinfo')syncSiteInfo();
     if(changed){
@@ -561,7 +564,8 @@ window.chrome.webview.addEventListener('message',({data:m})=>{
             for(const key of Object.keys(localStorage))if(key.startsWith('audioSite:'))localStorage.removeItem(key);
             if(pane==='audio')syncAudioSite(true);
             break;
-        case 'extensions':renderExtensions(m.items);break;
+        case 'extensions':renderExtensions(m);break;
+        case 'bookmarkSync':receiveBookmarkSync(m);break;
         case 'folder':change('folder',m.path);if($('foldername'))$('foldername').textContent=m.path;break;
         case 'edit':editText(m.action,m.text);break;
         case 'stats': if(pane==='tasks')taskStats(m.items);break;
