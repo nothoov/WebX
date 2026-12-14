@@ -53,7 +53,7 @@ try {
         $options += "/resource:$sdk\lib\net462\$dll.dll,$dll"
     }
     foreach ($file in Get-ChildItem -LiteralPath UI -File) { $options += "/resource:$($file.FullName),$($file.Name)" }
-    $notices = @('WebX 0.2.7', 'WebX Guard includes an unmodified HaGeZi Multi NORMAL list (GPL-3.0).',
+    $notices = @('WebX 0.2.8', 'WebX Guard includes an unmodified HaGeZi Multi NORMAL list (GPL-3.0).',
         'Source and updates at https://github.com/hagezi/dns-blocklists', 'The bundled list is in Rules/normal.txt.gz in the source package.', '',
         (Get-Content -Raw -LiteralPath 'Brands.md'))
     foreach ($file in Get-ChildItem -LiteralPath Notices -File) { $notices += @('', $file.Name,'', (Get-Content -Raw -LiteralPath $file.FullName)) }
@@ -64,10 +64,15 @@ try {
     & $compiler @options
     if ($LASTEXITCODE) { throw 'WebX build failed.' }
     if ($Test) {
-        foreach ($name in 'Address','Guard','CleanLink','WindowsDefaults','ReleasePackage','DownloadSafety','BrowserImport','LoginVault','BookmarkSync','ExtensionPackage') {
+        foreach ($name in 'Address','Guard','CleanLink','WindowsDefaults','ReleasePackage','DownloadSafety','BrowserImport','LoginVault','BookmarkSync','ExtensionPackage','StorePackage','ExtensionStore') {
             $sources = @("$name.cs")
             if ($name -eq 'BookmarkSync') { $sources += 'Address.cs','/r:System.Web.Extensions.dll' }
             if ($name -eq 'ExtensionPackage') { $sources += '/r:System.Web.Extensions.dll','/r:System.IO.Compression.dll','/r:System.IO.Compression.FileSystem.dll' }
+            if ($name -eq 'StorePackage') { $sources += '/r:System.Security.dll' }
+            if ($name -eq 'ExtensionStore') {
+                $sources += 'ExtensionPackage.cs','StorePackage.cs','/r:System.Web.Extensions.dll','/r:System.Net.Http.dll',
+                    '/r:System.Windows.Forms.dll','/r:System.IO.Compression.dll','/r:System.IO.Compression.FileSystem.dll','/r:System.Security.dll'
+            }
             if ($name -eq 'LoginVault') { $sources += '/r:System.Security.dll' }
             if ($name -eq 'CleanLink') { $sources += 'Address.cs' }
             if ($name -eq 'BrowserImport') { $sources += 'Address.cs','/define:IMPORT_TEST','/r:System.Web.Extensions.dll','/platform:x64' }

@@ -138,6 +138,7 @@ namespace WebX
                 ready = false; updates.Stop(); sleepTimer.Stop(); };
             FormClosed += (s,e) => {
                 EndRecovery(); DisposeDownloads(); StopUpdates();
+                if(storeRequest!=null)storeRequest.Cancel();
                 updates.Dispose(); sleepTimer.Dispose(); fullTimer.Dispose();
             };
         }
@@ -272,7 +273,7 @@ namespace WebX
                 case "index.html": type = "text/html; charset=utf-8"; break;
                 case "grabber.css": case "permissions.css": case "downloads.css": case "recovery.css": case "updates.css": case "navigation.css":
                 case "library.css": case "theme.css": case "settings.css": case "profile.css": case "panels.css": type = "text/css"; break;
-                case "bookmark-sync.js": case "library.js": case "grabber.js": case "permissions.js": case "downloads.js": case "recovery.js": case "updates.js": case "navigation.js":
+                case "extensions.js": case "bookmark-sync.js": case "library.js": case "grabber.js": case "permissions.js": case "downloads.js": case "recovery.js": case "updates.js": case "navigation.js":
                 case "settings.js": case "profile.js": case "extended.js": case "hub.js": case "shell.js": case "sites.js": case "context.js": case "brands.js": case "icons.js": case "search.js": case "addressbar.js": type = "text/javascript; charset=utf-8"; break;
                 case "mark.png": type = "image/png"; break;
                 case "dusk.jpg": type = "image/jpeg"; break;
@@ -296,6 +297,7 @@ namespace WebX
             Text = a.Private ? "Private browsing  –  WebX" : profileLabel + windowLabel + a.Title + "  –  WebX";
             Send(new {
                 kind = "state", active = a.Id, hasLogin=HasLogin(a), folder=FolderName(), extensionsReady, gain = a.Gain,
+                storeId = !a.Private && !a.Busy ? ExtensionStore.ListingId(a.Url) : null,
                 sideTab=sideTab==null?0:sideTab.Id, splitPercent, rightFocused, engineRules=GuardEngine.Info.rules,
                 eqEnabled = a.EqEnabled, bands = a.Bands, delayMs = a.DelayMs, privateWindow, options = Options(a), startup = !Environment.GetCommandLineArgs().Skip(1).Any(),
                 hardwareAcceleration, accelerationPending = hardwareAcceleration != accelerationAtStartup,

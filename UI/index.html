@@ -22,6 +22,7 @@
 <script defer src="profile.js"></script>
 <script defer src="bookmark-sync.js"></script>
 <script defer src="extended.js"></script>
+<script defer src="extensions.js"></script>
 <script defer src="settings.js"></script>
 <script defer src="hub.js"></script>
 <script defer src="library.js"></script>
@@ -63,6 +64,9 @@
       <span class="divider"></span>
       <button id="protect" data-pane="guard" title="WebX Guard"><span data-icon="ShieldCheck"></span><span id="count"></span></button>
     </div>
+    <button id="store-install" hidden>Add to WebX</button>
+    <div id="pinned-addons" role="group" aria-label="Pinned extensions" hidden></div>
+    <button class="btn" id="extension-menu" data-pane="addons" title="Extensions" data-icon="Extension" hidden></button>
     <button class="btn" data-pane="bookmarks" title="Bookmarks (Ctrl+B)" data-icon="Bookmark"></button>
     <button class="btn" data-pane="downloads" title="Downloads (Ctrl+J)" data-icon="Download"></button>
     <button class="btn" data-pane="audio" title="Tab volume and audio boost" data-icon="AudioLines"></button>

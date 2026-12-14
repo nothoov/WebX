@@ -86,7 +86,7 @@ namespace WebX
                         Process.Start(new ProcessStartInfo("explorer.exe", "/select,\""+Application.ExecutablePath+"\"") { UseShellExecute=true });
                         break;
                     case "extensions":
-                        if(extensionsReady)Extensions(c.field,c.value);
+                        if(extensionsReady)Extensions(c.field,c.value,c.id,c.x,c.y);
                         else Notify("Reopen all WebX windows to manage extensions");
                         break;
                     case "title": windowLabel=String.IsNullOrWhiteSpace(c.value)?"":c.value+" · "; Render(); break;

@@ -129,6 +129,7 @@ function render(next){
     const tabCount=state.tabs.length;
     const old=state.tabs.map(t=>t.url).join(' ');
     state=next;active=state.tabs.find(t=>t.id===state.active);
+    if(next.extensionsReady)syncExtensionBar(changed);
     if(changed)checkBookmarkSync();
     if(changed){syncDownloads();refreshUpdates()}
     if(!changed && pane==='siteinfo')syncSiteInfo();
@@ -229,13 +230,13 @@ const panes = {
     hub:['LayoutGrid','WebX'],tools:['SlidersHorizontal','More tools'],tasks:['Monitor','Task manager'],filters:['ListFilter','Filter lists'],
     engines:['Search','Search engines and site search'],emoji:['Sparkles','Emoji'],share:['Share2','Save and share'],
     tabsearch:['Search','Search tabs'],audio:['AudioLines','Audio boost'],erase:['Eraser','Delete browsing data'],
-    split:['Columns2','Split view'],library:['FolderOpen','Tab library'],
+    split:['Columns2','Split view'],library:['FolderOpen','Tab library'],addons:['Extension','Extensions'],
     bookmarks:['Bookmark','Bookmarks'],history:['History','History'],settings:['Settings2','WebX settings'],
     memory:['Gauge','Memory saver'],custom:['Palette','Customize'],guard:['ShieldCheck','WebX Guard'],downloads:['Download','Downloads'],
     shortcut:['SquarePen','Shortcut'],more:['Ellipsis','WebX']
 };
 function closeTransient(){
-    if(['hub','audio','guard','tools','more','tabsearch','share','emoji','siteinfo','split'].includes(pane))show('');
+    if(['hub','addons','audio','guard','tools','more','tabsearch','share','emoji','siteinfo','split'].includes(pane))show('');
 }
 document.addEventListener('pointerdown',e=>{
     if(!e.target.closest('#panel,header [data-pane],#brand,#protocol'))closeTransient();
@@ -262,7 +263,7 @@ function show(name,switching=false){
     $('panel').classList.toggle('catalog',name==='settings');
     $('panel').classList.toggle('hub',name==='hub');
     document.body.classList.toggle('catalogOpen',name==='settings');
-    document.body.classList.toggle('floating',!active.url&&['hub','audio','guard'].includes(name));
+    document.body.classList.toggle('floating',!active.url&&['hub','addons','audio','guard'].includes(name));
     if(!name)$('content').replaceChildren();
     for(const b of document.querySelectorAll('header [data-pane]')){
         b.classList.toggle('chosen',b.dataset.pane===name);
@@ -288,6 +289,7 @@ function drawPane(){
     const scroll=box.scrollTop;
     switch(pane){
     default: extraPane(box);break;
+    case 'addons': drawExtensionMenu();break;
     case 'split':drawSplit(box);break;
     case 'library':drawLibrary(box);break;
     case 'memory': {
@@ -565,6 +567,7 @@ window.chrome.webview.addEventListener('message',({data:m})=>{
             if(pane==='audio')syncAudioSite(true);
             break;
         case 'extensions':renderExtensions(m);break;
+        case 'extensionProgress':storeProgress(m.id);break;
         case 'bookmarkSync':receiveBookmarkSync(m);break;
         case 'folder':change('folder',m.path);if($('foldername'))$('foldername').textContent=m.path;break;
         case 'edit':editText(m.action,m.text);break;

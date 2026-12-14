@@ -3,8 +3,10 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
 using System.Linq;
+using System.Net.Http;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
@@ -15,6 +17,7 @@ namespace WebX
     sealed partial class Browser
     {
         bool extensionsBusy;
+        CancellationTokenSource storeRequest;
         static string ExtensionRoot { get { return Path.Combine(Program.Data,"Extensions"); } }
 
         // These two built-in WebView2 components also appear in the snapshot
@@ -30,12 +33,24 @@ namespace WebX
             return !IsDisposed && !privateWindow && active != null && !active.Private;
         }
 
-        async void Extensions(string action, string id)
+        bool OnStoreListing(string id,int tabId)
         {
+            return RegularWindow() && active.Id==tabId && !active.Busy && active.Core!=null &&
+                !String.IsNullOrEmpty(id) && ExtensionStore.ListingId(active.Url)==id &&
+                ExtensionStore.ListingId(active.Core.Source)==id;
+        }
+
+        async void Extensions(string action, string id,int tabId,int anchorX,int anchorY)
+        {
+            if (action=="cancelStore")
+            {
+                if(storeRequest!=null)storeRequest.Cancel();
+                return;
+            }
             if (!RegularWindow())
             {
                 Send(new { kind = "extensions", items = new object[0] });
-                if (action != "list") Notify("Manage extensions in a regular tab.");
+                if (action != "list" && action!="toolbar") Notify("Manage extensions in a regular tab.");
                 return;
             }
             if (!extensionsReady)
@@ -46,9 +61,11 @@ namespace WebX
             }
             if (extensionsBusy)
             {
-                if (action != "list") Notify("Wait for the current extension action to finish.");
+                if (action != "list" && action!="toolbar") Notify("Wait for the current extension action to finish.");
                 return;
             }
+            if(action=="store" && !OnStoreListing(id,tabId)) { Notify("Open the extension’s store listing and try again."); return; }
+            if(action=="toolbar" && !Directory.Exists(ExtensionRoot) && active.Core==null) return;
             extensionsBusy = true;
             WebView2 temporary = null;
             string status = "";
@@ -76,7 +93,15 @@ namespace WebX
                 if (!RegularWindow()) return;
                 try
                 {
-                    if (action == "add" || action == "zip")
+                    if (action=="store")
+                    {
+                        if(!OnStoreListing(id,tabId))return;
+                        storeRequest = new CancellationTokenSource(TimeSpan.FromSeconds(90));
+                        Send(new {kind="extensionProgress",id});
+                        var package=await ExtensionStore.Fetch(id,env.BrowserVersionString,ExtensionRoot,storeRequest.Token);
+                        status=await InstallExtension(profile,package,"Chrome Web Store · "+id,id,tabId);
+                    }
+                    else if (action == "add" || action == "zip")
                     {
                         status = await AddExtension(profile,action == "zip");
                     }
@@ -89,7 +114,7 @@ namespace WebX
                         {
                             var pages = ExtensionPackage.Read(ExtensionRoot,id);
                             string url = ExtensionPackage.PageUrl(id,action=="popup" ? pages.popup : pages.options);
-                            if (extension.IsEnabled && url != null) ShowExtension(extension.Name,id,url,action=="popup");
+                            if (extension.IsEnabled && url != null) ShowExtension(extension.Name,id,url,action=="popup",anchorX,anchorY);
                             else status = "This extension page is unavailable.";
                         }
                         else if (action == "remove")
@@ -113,46 +138,66 @@ namespace WebX
                         }
                     }
                 }
+                catch (OperationCanceledException) { status = "Extension download canceled or timed out."; }
+                catch (HttpRequestException) { status = "Can’t reach the Chrome Web Store. Check your connection and retry."; }
                 catch (InvalidDataException ex) { status = ex.Message; }
                 catch (UnauthorizedAccessException) { status = "WebX needs access to the extension files. Check folder permissions."; }
                 catch (IOException) { status = "Couldn’t read the extension. Check the file location and try a shorter path."; }
                 catch (Exception)
                 {
-                    status = action == "add" || action == "zip"
+                    status = action == "add" || action == "zip" || action == "store"
                         ? "WebView2 couldn’t load this extension. Check the manifest and use a compatible Manifest V3 release."
                         : "WebX couldn’t change this extension.";
                 }
 
                 // WebView2 returns a snapshot. Read it again after a change.
-                if (action != "list") installed = await profile.GetBrowserExtensionsAsync();
+                if(action=="store" && status!="" && !IsDisposed)Notify(status);
+                if (action != "list" && action!="toolbar" && action!="popup" && action!="options")
+                    installed = await profile.GetBrowserExtensionsAsync();
                 if (!RegularWindow()) return;
+                int iconBudget=2000000;
                 var items = installed.Where(ManagedExtension)
                     .Select(x => {
                         var pages = ExtensionPackage.Read(ExtensionRoot,x.Id);
+                        string icon=null;
+                        if(pages.icon!=null && pages.icon.Length<=iconBudget)
+                        {
+                            icon=pages.icon;
+                            iconBudget-=icon.Length;
+                        }
                         return new { id = x.Id, name = ExtensionText(x.Name), enabled = x.IsEnabled,
+                            icon, pages.version, pages.store,
                             popup = ExtensionPackage.PageUrl(x.Id,pages.popup) != null,
                             options = ExtensionPackage.PageUrl(x.Id,pages.options) != null };
                     })
                     .OrderBy(x => x.name, StringComparer.CurrentCultureIgnoreCase).ToArray();
-                Send(new { kind = "extensions", items, status });
+                Send(new { kind = "extensions", items, status, action });
             }
             catch (Exception)
             {
                 if (!IsDisposed)
                 {
-                    Send(new { kind = "extensions", items = new object[0], status = "Couldn’t read extensions. Reopen WebX and try again." });
+                    const string message = "Couldn’t read extensions. Reopen WebX and try again.";
+                    Send(new { kind = "extensions", items = new object[0], status = message });
+                    if(action=="store")Notify(message);
                 }
             }
             finally
             {
                 extensionsBusy = false;
+                if(storeRequest!=null)
+                {
+                    storeRequest.Dispose();
+                    storeRequest=null;
+                    if(!IsDisposed)Send(new {kind="extensionProgress",id=""});
+                }
                 if (temporary != null) temporary.Dispose();
             }
         }
 
         // An extension page has its own controller in the regular profile.
         // It must never inherit the WebX interface's host bridge.
-        async void ShowExtension(string name,string id,string url,bool popup)
+        async void ShowExtension(string name,string id,string url,bool popup,int x,int y)
         {
             var page = new Form {
                 Text="WebX extension · "+ExtensionText(name), Icon=Icon,
@@ -162,6 +207,21 @@ namespace WebX
             };
             var view=new WebView2 { Dock=DockStyle.Fill, AllowExternalDrop=false };
             page.Controls.Add(view);
+            if(popup && x>0 && y>0)
+            {
+                var anchor=chrome.PointToScreen(new Point(x,y));
+                var area=Screen.FromPoint(anchor).WorkingArea;
+                page.StartPosition=FormStartPosition.Manual;
+                page.FormBorderStyle=FormBorderStyle.SizableToolWindow;
+                page.Shown+=(s,e)=>{
+                    page.Width=Math.Min(page.Width,area.Width);
+                    page.Height=Math.Min(page.Height,Math.Max(180,area.Bottom-anchor.Y));
+                    page.Location=new Point(Math.Max(area.Left,Math.Min(area.Right,anchor.X)-page.Width),
+                        Math.Max(area.Top,Math.Min(area.Bottom-page.Height,anchor.Y)));
+                };
+                page.Deactivate+=(s,e)=>Later(()=>{if(!page.IsDisposed && !page.ContainsFocus)page.Close();});
+                view.KeyDown+=(s,e)=>{ if(e.KeyCode==Keys.Escape)Later(()=>{if(!page.IsDisposed)page.Close();}); };
+            }
             page.Show(this);
             try
             {
@@ -208,13 +268,13 @@ namespace WebX
             return items;
         }
 
-        string ExtensionSummary(string folder, string manifestText)
+        string ExtensionSummary(string folder, ExtensionPackage package)
         {
-            var data = json.DeserializeObject(manifestText) as Dictionary<string, object>;
+            var data = json.DeserializeObject(package.Manifest) as Dictionary<string, object>;
             if (data == null || !data.ContainsKey("name") || !data.ContainsKey("version"))
                 throw new InvalidDataException();
             var summary = new StringBuilder();
-            summary.AppendLine(ExtensionText(data["name"] as string) + "  " + ExtensionText(data["version"] as string));
+            summary.AppendLine(ExtensionText(package.Name) + "  " + ExtensionText(data["version"] as string));
             summary.AppendLine(ExtensionText(folder));
             bool listed = false;
             foreach (string key in new[] { "permissions", "host_permissions", "optional_permissions", "optional_host_permissions" })
@@ -262,10 +322,22 @@ namespace WebX
                 }
             }
             var package = await Task.Run(()=>ExtensionPackage.Prepare(source,zip,ExtensionRoot));
+            return await InstallExtension(profile,package,source,null,0);
+        }
+
+        async Task<string> InstallExtension(CoreWebView2Profile profile,ExtensionPackage package,string source,string storeId,int tabId)
+        {
             bool installed = false;
             try
             {
-                if (!RegularWindow() || !TrustExtension(ExtensionSummary(source,package.Manifest),zip) || !RegularWindow()) return "";
+                if(storeId!=null)
+                {
+                    storeRequest.Token.ThrowIfCancellationRequested();
+                    if(!OnStoreListing(storeId,tabId))return "Installation canceled. Return to the original listing to try again.";
+                    storeRequest.CancelAfter(Timeout.Infinite);
+                }
+                if (!RegularWindow() || !TrustExtension(ExtensionSummary(source,package),package.Links.archive!=null,storeId!=null) ||
+                    !RegularWindow() || (storeId!=null && !OnStoreListing(storeId,tabId))) return "";
                 if (File.ReadAllText(Path.Combine(package.Folder,"manifest.json")) != package.Manifest)
                     return "The extension manifest changed. Select the folder again to review it.";
                 CoreWebView2BrowserExtension added;
@@ -278,6 +350,11 @@ namespace WebX
                 {
                     return "WebView2 couldn’t read a valid manifest.json. Check that this is a built extension.";
                 }
+                if(storeId!=null && added.Id!=storeId)
+                {
+                    await added.RemoveAsync();
+                    return "WebView2 returned a different extension ID. WebX removed the extension.";
+                }
                 installed = true;
                 try { ExtensionPackage.Remember(ExtensionRoot,added.Id,package.Links); }
                 catch (Exception) { return "Extension added, but WebX couldn’t save its controls. Check local storage."; }
@@ -289,7 +366,7 @@ namespace WebX
             }
         }
 
-        bool TrustExtension(string details, bool zip)
+        bool TrustExtension(string details, bool zip, bool store)
         {
             using (var dialog = new Form {
                 Text = "Trust this extension?", Icon = Icon, ShowInTaskbar = false,
@@ -305,7 +382,8 @@ namespace WebX
                 var info = new TextBox { Left = 18, Top = 94, Width = 484, Height = 245, Multiline = true,
                     ReadOnly = true, ScrollBars = ScrollBars.Vertical, Text = details, BackColor = SystemColors.Window };
                 var note = new Label { Left = 18, Top = 351, Width = 484, Height = 30,
-                    Text = zip ? "WebX keeps a local copy. You can move the ZIP after installing." :
+                    Text = store ? "Verified store package. Revisit the listing to install updates." :
+                        zip ? "WebX keeps a local copy. You can move the ZIP after installing." :
                         "Keep the extension folder in place. WebX loads it directly." };
                 var accept = new Button { Text = "Trust and add", DialogResult = DialogResult.Yes,
                     Left = 272, Top = 386, Width = 120, Height = 32 };

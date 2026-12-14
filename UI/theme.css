@@ -360,6 +360,22 @@ body:not(.light) #toolbar{background:#1a1e2b}
 #toolbar .btn[data-pane=hub]{background:linear-gradient(120deg,#3673d533,#9767ff2a);border:1px solid #a7b5ff22;border-radius:10px;color:var(--accent)}
 #toolbar .btn[data-pane=hub]:hover{background:#557bff44}
 #toolbar [data-pane=audio].boost{color:var(--signal)}
+#store-install{height:31px;padding:0 12px;margin-right:3px;font-weight:600;font-size:13px;background:var(--accent);color:var(--strip)}
+#store-install:hover{filter:brightness(1.12)}
+#pinned-addons{display:flex;align-items:center;gap:1px}
+.extension-icon{display:inline-grid;place-items:center;width:19px;height:19px;flex:none;object-fit:contain;font-size:13px;font-weight:650}
+span.extension-icon{background:var(--wash);color:var(--accent);border:1px solid var(--line);border-radius:5px}
+#panel .extension-pin[aria-pressed=true]{color:var(--accent);background:var(--wash)}
+#panel .extension-pin[aria-pressed=true] svg{fill:currentColor}
+.extension-row{display:flex;align-items:center;gap:6px;margin:3px 0}
+.extension-row .item{flex:1;min-width:0}
+.extension-row .item span[dir]{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#panel.catalog #wx-extensions-group .addon .extension-icon{width:26px;height:26px}
+@media(max-width:1050px){#pinned-addons button:nth-child(n+4){display:none}}
+@media(max-width:870px){#pinned-addons button:nth-child(n+3){display:none}}
+@media(max-width:750px){#pinned-addons button:nth-child(n+2){display:none}#store-install{padding-inline:7px;font-size:12px}}
+@media(max-width:630px){#pinned-addons,#toolbar:has(#store-install:not([hidden])) [data-pane=audio]{display:none}}
+@media(max-width:530px){#toolbar:has(#store-install:not([hidden])) :is([data-pane=downloads],#forward,#star,#protect+.divider){display:none}}
 #address{height:35px;border-radius:12px;background:var(--box);margin-inline:6px}
 #address:focus-within{border-color:#739aff;box-shadow:0 0 0 2px #5384fa23}
 .light #address:focus-within{border-color:var(--accent)}

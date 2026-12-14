@@ -18,8 +18,11 @@ namespace WebX
             public string popup { get; set; }
             public string options { get; set; }
             public string archive { get; set; }
+            public string icon { get; set; }
+            public string version { get; set; }
+            public bool store { get; set; }
         }
-        internal string Folder, Manifest;
+        internal string Folder, Manifest, Name;
         internal Pages Links = new Pages();
 
         static string Child(Dictionary<string,object> manifest, string key, string name)
@@ -40,8 +43,77 @@ namespace WebX
             return uri.AbsoluteUri;
         }
 
-        internal static ExtensionPackage Prepare(string source, bool zip, string root)
+        // Only read small local assets below the selected folder. No absolute
+        // paths, drive names, alternate streams, symlinks or external URLs.
+        static string Asset(string folder,string name,int limit)
         {
+            if (String.IsNullOrWhiteSpace(name)) return null;
+            string path=folder;
+            foreach(string part in name.TrimStart('/').Split('/'))
+            {
+                if (part.Length==0 || part.EndsWith(".") || part.EndsWith(" ") ||
+                    part.IndexOfAny(Path.GetInvalidFileNameChars())>=0) return null;
+                path=Path.Combine(path,part);
+                if ((File.GetAttributes(path)&FileAttributes.ReparsePoint)!=0) return null;
+            }
+            return new FileInfo(path).Length<=limit ? path : null;
+        }
+
+        static string Icon(string folder,Dictionary<string,object> data)
+        {
+            object action;
+            data.TryGetValue("action",out action);
+            foreach(var section in new[]{action as Dictionary<string,object>,data})
+            {
+                object icon;
+                if(section==null || !section.TryGetValue(section==data?"icons":"default_icon",out icon)) continue;
+                var sizes=icon as Dictionary<string,object>;
+                var paths=sizes==null ? new[]{icon as string} :
+                    sizes.OrderBy(k=>IconOrder(k.Key)).Select(k=>k.Value as string).ToArray();
+                foreach(string name in paths.Take(12))
+                {
+                    try
+                    {
+                        var path=Asset(folder,name,32768);
+                        if(path==null)continue;
+                        var bytes=File.ReadAllBytes(path);
+                        if(bytes.Length>=24 && bytes.Take(8).SequenceEqual(new byte[]{137,80,78,71,13,10,26,10}) &&
+                            bytes[16]==0 && bytes[17]==0 && bytes[18]<=1 && bytes[20]==0 && bytes[21]==0 && bytes[22]<=1)
+                            return Convert.ToBase64String(bytes);
+                    }
+                    catch(Exception) { /* Use the next size or the initial. */ }
+                }
+            }
+            return null;
+        }
+
+        static int IconOrder(string size)
+        {
+            int n;
+            return Int32.TryParse(size,out n) && n>0 ? Math.Abs(n-32) : Int32.MaxValue;
+        }
+
+        static string DisplayName(string folder,Dictionary<string,object> data)
+        {
+            object name,locale;
+            if(!data.TryGetValue("name",out name) || !(name is string))throw new InvalidDataException("Missing extension name.");
+            var text=(string)name;
+            var msg=Regex.Match(text,@"\A__MSG_(\w+)__\z");
+            if(!msg.Success || !data.TryGetValue("default_locale",out locale)) return text;
+            try
+            {
+                string path=Asset(folder,"_locales/"+locale+"/messages.json",1024*1024);
+                var entries=new JavaScriptSerializer().Deserialize<Dictionary<string,object>>(File.ReadAllText(path));
+                var key=entries.Keys.FirstOrDefault(k=>k.Equals(msg.Groups[1].Value,StringComparison.OrdinalIgnoreCase));
+                if(key!=null)return Child(entries,key,"message") ?? text;
+            }
+            catch(Exception) { /* The manifest name and verified ID remain visible. */ }
+            return text;
+        }
+
+        internal static ExtensionPackage Prepare(string source, bool zip, string root, string storeKey=null)
+        {
+            if(storeKey!=null && !zip)throw new ArgumentException();
             var package = new ExtensionPackage();
             try
             {
@@ -62,6 +134,28 @@ namespace WebX
                     throw new InvalidDataException("Missing manifest_version. Choose a built browser extension.");
                 if (!Object.Equals(version,3) && !Object.Equals(version,2))
                     throw new InvalidDataException("Unknown manifest version. Try a Manifest V3 release.");
+                if(storeKey!=null)
+                {
+                    if(!Object.Equals(version,3))throw new InvalidDataException("Install a Manifest V3 extension from the store.");
+                    // WebView2 derives unpacked IDs from the path unless the
+                    // manifest supplies the public key verified in the CRX.
+                    object key;
+                    if(data.TryGetValue("key",out key))
+                    {
+                        if(!(key is string) || Regex.Replace((string)key,@"\s","")!=storeKey)
+                            throw new InvalidDataException("The manifest key doesn’t match the signed extension.");
+                    }
+                    else
+                    {
+                        package.Manifest=package.Manifest.Insert(package.Manifest.IndexOf('{')+1,
+                            "\"key\":"+new JavaScriptSerializer().Serialize(storeKey)+",");
+                        File.WriteAllText(path,package.Manifest);
+                    }
+                    package.Links.store=true;
+                }
+                package.Name=DisplayName(package.Folder,data);
+                package.Links.icon=Icon(package.Folder,data);
+                package.Links.version=data.ContainsKey("version") ? data["version"] as string : null;
                 package.Links.popup = Child(data,"action","default_popup") ?? Child(data,"browser_action","default_popup");
                 object options;
                 package.Links.options = Child(data,"options_ui","page") ??

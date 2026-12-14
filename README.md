@@ -18,7 +18,7 @@
 
 ## Get started
 
-This source tree builds **WebX 0.2.7**. [Download the Windows x64 ZIP](https://github.com/nothoov/WebX/releases/download/v0.2.7/WebX-v0.2.7-Windows-x64.zip) or [get the source](https://github.com/nothoov/WebX/releases/download/v0.2.7/WebX-v0.2.7-Source.zip).
+This source tree builds **WebX 0.2.8**. [Download the Windows x64 ZIP](https://github.com/nothoov/WebX/releases/download/v0.2.8/WebX-v0.2.8-Windows-x64.zip) or [get the source](https://github.com/nothoov/WebX/releases/download/v0.2.8/WebX-v0.2.8-Source.zip).
 
 1. Use the **Windows x64** ZIP to run WebX, or build from this source folder using the steps below.
 2. Extract the entire ZIP and keep the `Licenses` folder with `WebX.exe`.
@@ -52,13 +52,17 @@ WebX merges web bookmarks by URL. It checks for changes after edits and about on
 
 ### Install extensions
 
-In a regular window, choose **Menu → Extensions** or enter `webx://settings/extensions`. Use a Manifest V3 release from a developer you trust.
+[View the WebX extension controls](Art/Extensions.png)
 
-1. Select **Install ZIP** to keep a local copy, or **Load unpacked** to use a folder that contains `manifest.json`. Keep an unpacked folder in place and unchanged.
-2. Review the permissions. If you trust the extension, select **Trust and add**, then reload the website.
-3. Use **Open** or **Options** when the extension provides these pages. If an extension installed before v0.2.7 is missing these controls, load its original folder again.
+1. In a regular window, click the **puzzle piece** beside the address bar and choose **Chrome Web Store**.
+2. Open a public Manifest V3 extension listing. Select **Add to WebX** in the WebX toolbar. The store’s own Chrome button may be unavailable.
+3. WebX checks the package signatures and extension ID. Review the name, ID and permissions. Choose **Trust and add** only if you trust the extension, then reload any open sites where you want to use it.
 
-WebX uses [WebView2’s extension API](https://learn.microsoft.com/en-us/microsoft-edge/webview2/reference/winrt/microsoft_web_webview2_core/corewebview2profile#addbrowserextensionasync). Browser stores, CRX installation and native toolbar actions are unavailable. An extension page opens in a separate window. Extensions that expect the active website in that window may have limited functionality. Extensions only run in regular tabs.
+New extensions are pinned by default. Click an icon to open its popup, options or management page. The puzzle piece lists all enabled extensions, including icons that don’t fit in the toolbar. Use the pin beside an extension to hide or restore its icon. An initial appears when no suitable icon is available.
+
+For updates, revisit the listing and choose **Reinstall**. WebX keeps a local copy and does not automatically update extensions. **Manage extensions** (`webx://settings/extensions`) lets you disable or remove extensions, install a developer ZIP or load an unpacked folder containing `manifest.json`. Keep unpacked folders in place. Reload an older unpacked extension from the original folder to pick up its controls and icon.
+
+WebX uses [WebView2’s extension API](https://learn.microsoft.com/en-us/microsoft-edge/webview2/reference/win32/icorewebview2profile7). Extensions only run in regular tabs. WebX hosts popups in a separate window. Some extensions see the popup itself as the active tab. Native Chrome click events, active-tab grants from the toolbar and live badges are unavailable. If the store cannot supply a compatible signed package, look for a ZIP from the developer.
 
 ### Resume tabs and videos
 
@@ -132,7 +136,7 @@ WebX saves batch downloads under unique names. Certain executable and shortcut f
 | New tab | Choose Dusk, Aurora or Slate. Show or hide the clock, edit shortcuts or start with a blank page. |
 | Search | Click the empty address bar or press Ctrl+L to see up to five recent visits when history is on. Type to search tabs, shortcuts, bookmarks and history locally. Choose a result with the arrow keys and Enter. Try `@gh webview2` for GitHub or `@wiki astronomy` for Wikipedia. Right-click the address bar to copy a clean link or manage site search. |
 | Profile | Edit your local name and icon, import bookmarks from HTML, or export bookmarks and selected preferences as JSON. Backups exclude history, passwords and cookies. |
-| Extensions | [Install ZIPs or unpacked folders](#install-extensions), open supported controls and manage extensions in regular tabs. |
+| Extensions | [Install from a store listing](#install-extensions), pin icons to the toolbar or load a local extension. |
 
 <p align="center">
   <a href="Art/Menu.png"><img src="Art/Menu.png" width="49%" alt="WebX menu"></a>
@@ -207,6 +211,7 @@ For additional tests on Windows, run these commands after the build. They reuse 
 .\Tests\Audio.ps1
 .\Tests\Extensions.ps1
 node Tests/BookmarkUI.cjs
+node Tests/ExtensionUI.cjs
 ```
 
 The sign-in tests use generated logins and a local page. Video tests close and reopen a separate test profile with a generated clip. Use `.\Tests\Audio.ps1 -MiniPlayer` for picture-in-picture. After installing the optional media tools, `.\Tests\NativeDownloads.ps1 -Media` converts a generated clip over loopback. With Node.js 24 installed, run `node Tests/Session.js` for tab restoration, `node Tests/AddressMatches.cjs` for address suggestions and `node Rules/Guard/rebuild.cjs --verify` to verify the bundled lists.
