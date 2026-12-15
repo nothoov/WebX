@@ -16,7 +16,7 @@ namespace WebX
     sealed partial class Browser : Form
     {
         const string Home = "https://webx.invalid/";
-        readonly WebView2 chrome = new WebView2();
+        WebView2 chrome;
         readonly JavaScriptSerializer json = new JavaScriptSerializer { MaxJsonLength = 8000000 };
         readonly List<Tab> tabs = new List<Tab>();
         Stack<string> closed = new Stack<string>();
@@ -44,8 +44,11 @@ namespace WebX
         sealed class Tab
         {
             public int Id;
+            public TabGroup Group;
+            public string Accent, ErrorText;
+            public bool PageCrashed;
             public string Url = "", Title = "New tab", Icon = "", Prev, Next;
-            public bool Private, Busy, Ready, Audio, Muted;
+            public bool Private, Busy, Ready, Audio, Muted, Pinned;
             public DateTime LastAudio;
             public bool Sleeping, Waiting, Deferred, PlayerSleep;
             public DateTime RetrySleepAt;
@@ -77,28 +80,26 @@ namespace WebX
             var scale = Math.Min(1.45, work.Width / 1500.0);
             Size = new Size(Math.Min((int)(1320 * scale), work.Width - 40), Math.Min((int)(860 * scale), work.Height - 48));
             MinimumSize = new Size(Math.Min(780, work.Width), Math.Min(520, work.Height));
-            chrome.Dock = DockStyle.Fill;
-            chrome.DefaultBackgroundColor = BackColor;
-            chrome.AllowExternalDrop = false;
-            Controls.Add(chrome);
+            CreateInterface();
             Controls.Add(hint);
             fullTimer.Tick += (s,e) => { hint.Hide(); fullTimer.Stop(); };
-            chrome.KeyDown += KeysDown;
-            Deactivate += (s,e) => { DismissContext(); HideSuggestions(); };
+            Deactivate += (s,e) => { isBackground=true; DismissContext(); HideSuggestions(); };
             LocationChanged += (s,e) => {
                 DismissContext();
                 if (!full && !sizingPlayer && !wasMaximized && IsHandleCreated &&
                     WindowState==FormWindowState.Normal && !IsZoomed(Handle)) normalBounds=Bounds;
             };
-            updates.Tick += (s,e) => { if (dirty) Render(); };
+            updates.Tick += (s,e) => { if (ready && dirty) Render(); };
             sleepTimer.Tick += (s,e) => SleepIdle(false);
             Activated += (s,e) => {
+                isBackground=false;
                 if (!ready) return;
                 ReadAcceleration();
                 if (catalog) CheckDefaultBrowser();
             };
             Shown += Start;
-            if (!privateWindow) Shown += (s,e) => ExternalLinks.Listen(this, url => {
+            SetupTabTools();
+            if (!privateWindow && Program.AppSite==null) Shown += (s,e) => ExternalLinks.Listen(this, url => {
                 if (!ready || finishing || IsDisposed || Disposing) return false;
                 RestoreFromTray();
                 Add(url, false, true);
@@ -136,6 +137,9 @@ namespace WebX
                     if(e.CloseReason==CloseReason.UserClosing && !ConfirmDownloadExit(false)){
                         e.Cancel=true;return;
                     }
+                    closingWindow = true;
+                    updates.Stop();
+                    sleepTimer.Stop();
                     var cleanup = Task.WhenAll(FlushVideoResumeAsync(),ForgetAllAsync(),PauseDownloadQueueAsync());
                     if(!cleanup.IsCompleted){
                         finishing = true; e.Cancel = true;
@@ -146,7 +150,7 @@ namespace WebX
                 ready = false; updates.Stop(); sleepTimer.Stop(); };
             FormClosed += (s,e) => {
                 DisposeMusic();
-                EndRecovery(); DisposeDownloads(); StopUpdates();
+                EndRecovery(); DisposeDownloads(); StopUpdates(e.CloseReason);
                 if(storeRequest!=null)storeRequest.Cancel();
                 if(extensionCheck!=null)extensionCheck.Cancel();
                 updates.Dispose(); sleepTimer.Dispose(); fullTimer.Dispose();
@@ -243,33 +247,53 @@ namespace WebX
                 });
                 await OpenEnvironment(Path.Combine(Program.Data, "Profile"));
                 guard = await loading;
-                if (IsDisposed) return;
-                var host = chrome.CoreWebView2;
-                host.Settings.AreDefaultContextMenusEnabled = false;
-                host.Settings.IsZoomControlEnabled = false;
-                host.Settings.IsPinchZoomEnabled = false;
-                host.Settings.AreDevToolsEnabled = false;
-                host.Settings.AreBrowserAcceleratorKeysEnabled = false;
-                host.Settings.AreHostObjectsAllowed = false;
-                host.Settings.IsStatusBarEnabled = false;
-                host.Settings.IsNonClientRegionSupportEnabled = true;
-                host.Settings.IsGeneralAutofillEnabled = false;
-                host.Settings.IsPasswordAutosaveEnabled = false;
-                host.NavigationStarting += (s,e) => e.Cancel = e.Uri != Home;
-                host.NewWindowRequested += (s,e) => e.Handled = true;
-                host.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All, CoreWebView2WebResourceRequestSourceKinds.All);
-                host.WebResourceRequested += Serve;
-                host.WebMessageReceived += (s,e) => {
-                    if (e.Source != Home) return;
-                    Command command;
-                    try { command = json.Deserialize<Command>(e.WebMessageAsJson); }
-                    catch (ArgumentException) { Notify("WebX couldn’t process this request."); return; }
-                    Later(() => HandleCommand(command));
-                };
-                host.Navigate(Home);
-                updates.Start();
+                if (WindowEnding) return;
+                ConnectInterface();
             }
-            catch (Exception e) { if (!IsDisposed) { Program.Failure(e); Close(); } }
+            catch (Exception e) { if (!WindowEnding) { Program.Failure(e); Close(); } }
+        }
+
+        void ConnectInterface()
+        {
+            var control = chrome;
+            var environment = env;
+            var host = control.CoreWebView2;
+            if(host==null){ InterfaceLost(true); return; }
+            DefaultDownloads = host.Profile.DefaultDownloadFolderPath;
+            environment.BrowserProcessExited += (s,e) => {
+                if (control == chrome && e.BrowserProcessExitKind == CoreWebView2BrowserProcessExitKind.Failed)
+                    InterfaceLost(true);
+            };
+            host.ProcessFailed += (s,e) => {
+                if (control != chrome) return;
+                if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited) InterfaceLost(true);
+                else if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessExited) InterfaceLost(false);
+            };
+            host.Settings.AreDefaultContextMenusEnabled = false;
+            host.Settings.IsZoomControlEnabled = false;
+            host.Settings.IsPinchZoomEnabled = false;
+            host.Settings.AreDevToolsEnabled = false;
+            host.Settings.AreBrowserAcceleratorKeysEnabled = false;
+            host.Settings.AreHostObjectsAllowed = false;
+            host.Settings.IsStatusBarEnabled = false;
+            host.Settings.IsNonClientRegionSupportEnabled = true;
+            host.Settings.IsGeneralAutofillEnabled = false;
+            host.Settings.IsPasswordAutosaveEnabled = false;
+            host.NavigationStarting += (s,e) => e.Cancel = e.Uri != Home;
+            host.NewWindowRequested += (s,e) => e.Handled = true;
+            host.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All, CoreWebView2WebResourceRequestSourceKinds.All);
+            host.WebResourceRequested += Serve;
+            host.WebMessageReceived += (s,e) => {
+                if (control != chrome || WindowEnding || e.Source != Home) return;
+                int generation = interfaceGeneration;
+                Command command;
+                try { command = json.Deserialize<Command>(e.WebMessageAsJson); }
+                catch (ArgumentException) { Notify("WebX couldn’t process this request."); return; }
+                Later(() => {
+                    if (!WindowEnding && control == chrome && generation == interfaceGeneration) HandleCommand(command);
+                });
+            };
+            host.Navigate(Home);
         }
 
         void Serve(object sender, CoreWebView2WebResourceRequestedEventArgs e)
@@ -282,9 +306,9 @@ namespace WebX
             {
                 case "index.html": type = "text/html; charset=utf-8"; break;
                 case "grabber.css": case "permissions.css": case "downloads.css": case "recovery.css": case "updates.css": case "navigation.css":
-                case "library.css": case "theme.css": case "settings.css": case "profile.css": case "panels.css": type = "text/css"; break;
+                case "library.css": case "tabs-plus.css": case "profiles.css": case "collections.css": case "extras.css": case "theme.css": case "settings.css": case "profile.css": case "panels.css": type = "text/css"; break;
                 case "extension-updates.js": case "extensions.js": case "bookmark-sync.js": case "library.js": case "grabber.js": case "permissions.js": case "downloads.js": case "recovery.js": case "updates.js": case "navigation.js":
-                case "settings.js": case "profile.js": case "extended.js": case "hub.js": case "shell.js": case "sites.js": case "context.js": case "brands.js": case "icons.js": case "search.js": case "addressbar.js": type = "text/javascript; charset=utf-8"; break;
+                case "settings.js": case "profile.js": case "extended.js": case "hub.js": case "profiles.js": case "tabs-plus.js": case "collections.js": case "extras.js": case "shell.js": case "sites.js": case "context.js": case "brands.js": case "icons.js": case "search.js": case "addressbar.js": type = "text/javascript; charset=utf-8"; break;
                 case "mark.png": type = "image/png"; break;
                 case "dusk.jpg": type = "image/jpeg"; break;
             }
@@ -295,15 +319,30 @@ namespace WebX
         }
 
         void Later(Action fn) { if (IsHandleCreated && !IsDisposed) BeginInvoke((Action)(() => { if (!IsDisposed) fn(); })); }
-        void Send(object value) { if (ready && !IsDisposed) chrome.CoreWebView2.PostWebMessageAsJson(json.Serialize(value)); }
+        void Send(object value)
+        {
+            if (ready && !WindowEnding) PostInterface(json.Serialize(value));
+        }
         void Notify(string text) { Send(new { kind = "toast", text }); }
         void Shell(string action) { chrome.Focus(); Send(new { kind = "key", action }); }
         void Render()
         {
-            if (!ready || active == null) return;
+            if (!ready || active == null || WindowEnding || InterfaceCore()==null) return;
             TrackRecovery();
             dirty = false;
             var a = active;
+            bool canGoForward = false;
+            int zoom = preferences.pageZoom;
+            // A page controller can detach before the interface receives the
+            // process exit event. Don't run the timer through a stale controller.
+            try
+            {
+                var page = a.Core;
+                canGoForward = page != null && page.CanGoForward;
+                zoom = CurrentZoom(a);
+            }
+            catch (InvalidOperationException) { InterfaceLost(true); return; }
+            catch (COMException) { InterfaceLost(true); return; }
             var playlist = PlaylistLink.Parse(a.Url);
             Text = a.Private ? "Private browsing  –  WebX" : profileLabel + windowLabel + a.Title + "  –  WebX";
             Send(new {
@@ -314,13 +353,13 @@ namespace WebX
                 keepPlayer=CanKeepPlayer(),
                 storeId = !a.Private && !a.Busy ? ExtensionStore.ListingId(a.Url) : null,
                 sideTab=sideTab==null?0:sideTab.Id, splitPercent, rightFocused, engineRules=GuardEngine.Info.rules,
-                eqEnabled = a.EqEnabled, bands = a.Bands, delayMs = a.DelayMs, privateWindow, options = Options(a), startup = !Environment.GetCommandLineArgs().Skip(1).Any(),
+                eqEnabled = a.EqEnabled, bands = a.Bands, delayMs = a.DelayMs, privateWindow, options = Options(a), startup = Program.Startup, appSite = Program.AppSite, accent = a.Accent, errorText = a.ErrorText, crashed = a.PageCrashed,
                 hardwareAcceleration, accelerationPending = hardwareAcceleration != accelerationAtStartup,
-                tabs = tabs.Select(t => new { id=t.Id, title=t.Title, url=t.Url, icon=t.Icon, busy=t.Busy, hidden=t.Private, canSleep=CanSleepTab(t), audio=t.Audio, muted=t.Muted, sleeping=t.Sleeping||t.Deferred }).ToArray(),
-                back = a.View != null || a.Prev != null, forward = a.Next != null || (a.Core != null && a.Core.CanGoForward),
+                tabs = tabs.Select(t => new { id=t.Id, title=t.Title, url=t.Url, icon=t.Icon, busy=t.Busy, hidden=t.Private, pinned=t.Pinned, group=t.Group, canSleep=CanSleepTab(t), audio=t.Audio, muted=t.Muted, sleeping=t.Sleeping||t.Deferred }).ToArray(),
+                back = a.View != null || a.Prev != null, forward = a.Next != null || canGoForward,
                 host = Protection.Host(a.Url), enabled = guard.Enabled(Protection.Host(a.Url), a.Private),
                 hits = a.Hits, domains = a.Domains.Take(60).ToArray(), rules = guard.Count, updating = guard.Updating,
-                zoom = CurrentZoom(a),
+                zoom,
                 memory = mode, maximized = WindowState == FormWindowState.Maximized, full
             });
         }
@@ -329,13 +368,13 @@ namespace WebX
         {
             if (sizingPlayer || active == null || active.View == null || WindowState == FormWindowState.Minimized) return;
             bool visible=full || (!catalog && !manager);
-            active.View.Visible = visible;
+            active.View.Visible = visible && active.ErrorText==null;
             int x = full ? 0 : left, y = full ? 0 : top;
             var target = new Rectangle(x,y, Math.Max(1, ClientSize.Width-x-(full ? 0 : right)), Math.Max(1, ClientSize.Height-y));
             if(sideTab!=null && sideTab.View!=null)
             {
                 bool both=visible && !full && target.Width>180;
-                sideTab.View.Visible=both;
+                sideTab.View.Visible=both && sideTab.ErrorText==null;
                 if(both)
                 {
                     int divider=(target.Width-5)*splitPercent/100;
@@ -368,7 +407,7 @@ namespace WebX
         }
         void Window(bool hidden)
         {
-            Process.Start(new ProcessStartInfo(Application.ExecutablePath,hidden ? "--private" : "--new") { UseShellExecute=false });
+            Process.Start(new ProcessStartInfo(Application.ExecutablePath,Program.ProfileArgs+(hidden ? "--private" : "--new")) { UseShellExecute=false });
         }
         void Fullscreen() { SetFullscreen(!full, false); }
 
@@ -440,7 +479,7 @@ namespace WebX
             else if (focus) Shell("newAddress");
             return t;
         }
-        Tab PrepareSession(string[] links,int index)
+        Tab PrepareSession(string[] links,int index,int pinnedCount=0)
         {
             if (privateWindow || preferences.noHistory || active==null || active.Private ||
                 active.Url!="" || tabs.Count!=1 || links==null) return null;
@@ -452,6 +491,7 @@ namespace WebX
                 if (!Address.IsWeb(links[i])) continue;
                 var tab=active.Url=="" ? active : Add(null,false,false);
                 tab.Url=links[i];
+                tab.Pinned=i<pinnedCount;
                 tab.Title=Protection.Host(tab.Url);
                 tab.Deferred=true;
                 if (i==index) selected=tab;
@@ -488,14 +528,14 @@ namespace WebX
             if (t.View != null)
             {
                 Wake(t);
-                t.View.BringToFront(); t.View.Visible = !catalog;
+                t.View.BringToFront(); t.View.Visible = !catalog && !manager && t.ErrorText==null;
                 if (t.Ready) t.View.Focus();
                 if (switching && t.Ready) CheckSavedLogin(t);
             }
             else chrome.Focus();
             Render();
         }
-        void Remove(Tab t)
+        void Remove(Tab t, bool batch=false)
         {
             if (t == null || !tabs.Contains(t)) return;
             if(t.Private && !tabs.Any(x=>x!=t && x.Private) && !ConfirmDownloadExit(true))return;
@@ -511,7 +551,7 @@ namespace WebX
             if (tabs.Count == 0 && privateWindow) { active = null; Close(); }
             else if (tabs.Count == 0) { active = null; Add(null,false,true); }
             else if (t == active) SelectTab(paired??tabs[Math.Min(index,tabs.Count-1)]);
-            else Render();
+            else if (!batch) Render();
         }
         void DropView(Tab t)
         {
@@ -531,7 +571,7 @@ namespace WebX
             t.Next = back ? t.Url : null;
             DropView(t);
             t.Busy = t.Audio = t.Muted = false; t.Hits = 0; t.Domains.Clear();
-            t.Url = t.Icon = ""; t.Title = "New tab";
+            t.Url = t.Icon = ""; t.Title = "New tab"; t.ErrorText=t.Accent=null; t.PageCrashed=false;
             chrome.Focus(); Render();
         }
         void NavigateHistory(bool back)

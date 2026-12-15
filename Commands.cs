@@ -31,6 +31,7 @@ namespace WebX
             public int y {get;set;}
             public int id {get;set;}
             public int index {get;set;}
+            public int pinnedCount {get;set;}
             public bool eqEnabled {get;set;}
             public int gain {get;set;}
             public int delayMs {get;set;}
@@ -55,9 +56,7 @@ namespace WebX
                 }
                 if (c.cmd == "ready")
                 {
-                    ready = true;
-                    ConfigureMemory(c.index);
-                    if (active == null) Add(launch,false,true); else Render();
+                    InterfaceReady(c.index);
                     return;
                 }
                 if (!ready) return;
@@ -97,9 +96,14 @@ namespace WebX
                         catch (Exception) { /* The runtime may not have process details. Publish unavailable rows. */ }
                         if(!IsDisposed) Send(new {kind="stats",items=tabs.Select(x=>new {id=x.Id,bytes=TabBytes(x,info)}).ToArray()});
                         break;
+                    case "readProgress": await ReadProgress(t,c); break;
+                    case "webSuggest": await WebSuggest(t,c); break;
+                    case "profiles": ProfileAction(c); break;
+                    case "tabTools": TabTool(t,c); break;
+                    case "extras": await ExtraAction(t,c); break;
                     case "option": Option(t,c.field,c.index); break;
                     case "restore":
-                        SelectTab(PrepareSession(c.links,c.index));
+                        SelectTab(PrepareSession(c.links,c.index,c.pinnedCount));
                         break;
                     case "window": Window(false); break;
                     case "privateWindow": Window(true); break;
@@ -142,9 +146,7 @@ namespace WebX
                     case "splitSize": splitPercent=Math.Max(30,Math.Min(70,c.index)); LayoutContent(); Render(); break;
                     case "endSplit": EndSplit(); LayoutContent(); Render(); break;
                     case "close": Remove(t); break;
-                    case "reorder":
-                        if (c.index >= 0 && c.index < tabs.Count) { tabs.Remove(t); tabs.Insert(c.index,t); Render(); }
-                        break;
+                    case "reorder": ReorderTab(t,c.index); break;
                     case "back": if(manager)Shell("dismiss");else if(catalog)Shell("settingsBack");else NavigateHistory(true); break;
                     case "forward": if(catalog)Shell("settingsForward");else NavigateHistory(false); break;
                     case "home": if(catalog)Shell("dismiss");else ToHome(false); break;
@@ -156,7 +158,8 @@ namespace WebX
                         if(core!=null)await core.CallDevToolsProtocolMethodAsync("Page.reload","{\"ignoreCache\":true}");
                         break;
                     case "stop": if (core != null) core.Stop(); break;
-                    case "mute": if (core != null) core.IsMuted = !core.IsMuted; break;
+                    case "mute": ToggleMute(t); break;
+                    case "reader": ToggleReader(t); break;
                     case "focus": if (core != null) t.View.Focus(); break;
                     case "zoom":
                         if (t == active) ChangeZoom(t,c.index);
@@ -197,7 +200,7 @@ namespace WebX
                             await profile.ClearBrowsingDataAsync(kinds);
                             if ((c.index & 2)!=0) Send(new {kind="sitesCleared"});
                             if ((kinds & CoreWebView2BrowsingDataKinds.BrowsingHistory)!=0) {
-                                ClearRecovery(); Send(new { kind="cleared" });
+                                ClearSiteZoom(); ClearRecovery(); Send(new { kind="cleared" });
                             }
                             else Notify("Selected browser data cleared");
                         }
@@ -256,7 +259,7 @@ namespace WebX
                 if (key == Keys.N) cmd = e.Shift ? "privateWindow" : "window";
                 if (key == Keys.Delete && e.Shift) ui = "erase";
                 if (key == Keys.W || key == Keys.F4) cmd = "close";
-                if (key == Keys.L || key == Keys.K || key == Keys.E) ui = "address";
+                if (key == Keys.L || key == Keys.E) ui = "address";
                 if (key == Keys.D) ui = "star";
                 if (key == Keys.B) ui = e.Shift?"bookmarkBar":"bookmarks";
                 if (key == Keys.H) ui = "history";
@@ -271,6 +274,16 @@ namespace WebX
                 if (key == Keys.M && e.Shift) cmd = "music";
                 if (key == Keys.A && e.Shift) ui = "tabsearch";
                 if (key == Keys.Space) ui = "tools";
+                if (key == Keys.K) ui = "commands";
+                if (key == Keys.S && e.Shift) { cmd = null; ui = "capture"; }
+                if (e.Shift && (key == Keys.PageUp || key == Keys.PageDown))
+                {
+                    var moving = active;
+                    int step = key == Keys.PageUp ? -1 : 1;
+                    e.Handled = true;
+                    Later(() => ReorderTab(moving,tabs.IndexOf(moving)+step));
+                    return;
+                }
                 if (key == Keys.Tab || key == Keys.PageDown || key == Keys.PageUp)
                     select = (tabs.IndexOf(active) + (e.Shift || key == Keys.PageUp ? -1 : 1) + tabs.Count) % tabs.Count;
                 if (key >= Keys.D1 && key <= Keys.D9) select = key == Keys.D9 ? tabs.Count-1 : (int)key-(int)Keys.D1;
@@ -282,6 +295,7 @@ namespace WebX
                 if (key == Keys.Home) cmd = "home";
                 if (key == Keys.D) ui = "address";
                 if (key == Keys.F) ui = "hub";
+                if (key == Keys.R && !e.Shift && !catalog && !manager) cmd = "reader";
             }
             else
             {

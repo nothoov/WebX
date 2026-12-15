@@ -135,6 +135,7 @@ namespace WebX
             var entries = new List<object>();
             if (!privateWindow && !active.Private)
             {
+                SendWorkspaces(entries);
                 foreach (var key in LibraryFiles(true).Concat(preferences.noHistory ?
                     new string[0] : LibraryFiles(false).Take(RecentLimit)))
                 {
@@ -160,6 +161,7 @@ namespace WebX
             try
             {
                 if (c.field == "list") { SendLibrary(); return; }
+                if (c.field=="createWorkspace" || IsWorkspace(c.selection)) { ManageWorkspace(c); return; }
                 string name = (c.value ?? "").Trim();
                 if (c.field == "save" || c.field == "rename")
                 {

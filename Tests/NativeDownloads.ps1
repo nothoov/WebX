@@ -1,8 +1,8 @@
 # Opt in on Windows after build.ps1 has populated its cache. No SDK download.
 # .\Tests\NativeDownloads.ps1 [-CacheDir <build.ps1 cache>]
-param([string]$CacheDir = "$PSScriptRoot\..\.build", [switch]$Chunked, [switch]$Queue, [switch]$GoFile, [switch]$YouTube, [switch]$Zoom, [switch]$Audio, [switch]$Media, [switch]$VideoResume, [switch]$Logins)
+param([string]$CacheDir = "$PSScriptRoot\..\.build", [switch]$Chunked, [switch]$Queue, [switch]$GoFile, [switch]$YouTube, [switch]$Zoom, [switch]$Audio, [switch]$Media, [switch]$VideoResume, [switch]$Logins, [switch]$NavigationHistory, [switch]$Reader, [switch]$BrowserTools)
 $ErrorActionPreference = 'Stop'
-$suite = if ($VideoResume) { 'VideoResume' } elseif ($Logins) { 'Logins' } elseif ($Chunked) { 'ChunkedDownloads' } elseif ($Queue) { 'DownloadQueueTests' } elseif ($GoFile) { 'GoFileDownloads' } elseif ($YouTube) { 'YouTubeGuard' } elseif ($Zoom) { 'Zoom' } elseif ($Audio) { 'Audio' } elseif ($Media) { 'Media' } else { 'NativeDownloads' }
+$suite = if ($BrowserTools) { 'BrowserTools' } elseif ($Reader) { 'Reader' } elseif ($NavigationHistory) { 'NavigationHistory' } elseif ($VideoResume) { 'VideoResume' } elseif ($Logins) { 'Logins' } elseif ($Chunked) { 'ChunkedDownloads' } elseif ($Queue) { 'DownloadQueueTests' } elseif ($GoFile) { 'GoFileDownloads' } elseif ($YouTube) { 'YouTubeGuard' } elseif ($Zoom) { 'Zoom' } elseif ($Audio) { 'Audio' } elseif ($Media) { 'Media' } else { 'NativeDownloads' }
 $root = (Get-Item -LiteralPath "$PSScriptRoot\..").FullName
 $cache = (Get-Item -LiteralPath $CacheDir).FullName
 $build = Get-Content -LiteralPath "$root\build.ps1" -Raw
@@ -23,6 +23,12 @@ try {
         '/r:System.Web.Extensions.dll','/r:System.Net.Http.dll','/r:System.Security.dll','/resource:YouTubePlayer.js,guard.youtube',
         '/r:System.IO.Compression.dll','/r:System.IO.Compression.FileSystem.dll','/resource:MiniMedia.js,music',
         '/resource:Art\WebX.ico,icon','/resource:Rules\normal.txt.gz,rules','/resource:VideoResume.js,video.resume','/resource:FillLogin.js,login.fill','/resource:Audio.js,booster','/resource:Playback.js,playback')
+    if ($BrowserTools) { $argsList += '/resource:Cinema.js,cinema' }
+    if ($Reader) { $argsList += '/resource:Reader.js,reader' }
+    if ($Zoom) {
+        $argsList += '/resource:Art\dusk.jpg,dusk.jpg'
+        foreach ($file in Get-ChildItem -LiteralPath UI -File) { $argsList += "/resource:$($file.FullName),$($file.Name)" }
+    }
     if ($YouTube) {
         if (!(Test-Path -LiteralPath "$cache\guard.dll.gz")) { throw 'Run build.ps1 to build WebX Guard first.' }
         $argsList += "/resource:$cache\guard.dll.gz,guard.dll.gz",'/resource:GuardCosmetics.js,guard.cosmetics'

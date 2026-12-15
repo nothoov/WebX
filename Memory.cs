@@ -12,11 +12,13 @@ namespace WebX
         readonly Timer sleepTimer = new Timer { Interval = SleepCheckMs };
         int mode;
         int playerSession;
+        bool isBackground;
+        bool Gaming { get {return preferences.gameMode && (isBackground || !Visible || WindowState==FormWindowState.Minimized);} }
 
         void ConfigureMemory(int selected)
         {
             mode = Math.Max(0,Math.Min(2,selected));
-            sleepTimer.Enabled = mode != 0 || playerOnly;
+            sleepTimer.Enabled = mode != 0 || playerOnly || preferences.gameMode;
             foreach (var t in tabs)
             {
                 if (t == musicTab || (!playerOnly && (mode == 0 || t == active || t==sideTab))) Wake(t);
@@ -51,7 +53,7 @@ namespace WebX
             if (!playerOnly) return;
             playerOnly = false;
             playerSession++;
-            sleepTimer.Enabled = mode != 0;
+            sleepTimer.Enabled = mode != 0 || preferences.gameMode;
             sleepTimer.Interval = SleepCheckMs;
             foreach (var t in tabs)
             {
@@ -91,16 +93,16 @@ namespace WebX
                     view.Visible = false;
                     LowerTarget(t);
                 }
-                else if (!manual && (mode == 0 || (DateTime.UtcNow - t.HiddenAt).TotalSeconds <
-                    (mode == 1 ? 300 : 10))) return false;
+                else if (!manual && ((mode == 0 && !Gaming) || (DateTime.UtcNow - t.HiddenAt).TotalSeconds <
+                    (Gaming ? 5 : mode == 1 ? 300 : 10))) return false;
                 t.Waiting = true;
                 await SaveVideoBeforeSleepAsync(t);
                 if (view != t.View || session != playerSession || navigation != t.Navigation ||
-                    !CanSuspend(t,forPlayer) || (!manual && !forPlayer && mode == 0)) return false;
+                    !CanSuspend(t,forPlayer) || (!manual && !forPlayer && mode == 0 && !Gaming)) return false;
                 bool accepted = await t.Core.TrySuspendAsync();
                 if (view != t.View || IsDisposed || finishing) return false;
                 if (session != playerSession || navigation != t.Navigation || !CanSuspend(t,forPlayer) ||
-                    (!manual && !forPlayer && mode == 0))
+                    (!manual && !forPlayer && mode == 0 && !Gaming))
                 {
                     Wake(t);
                     return false;
@@ -136,6 +138,7 @@ namespace WebX
                 return;
             }
             int count = 0;
+            if (!manual && mode==0 && !Gaming) return;
             foreach (var t in tabs.ToArray())
             {
                 if (IsDisposed) return;

@@ -1,9 +1,12 @@
 using System;
 using System.IO;
+using System.Diagnostics;
+using System.Linq;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
+using Microsoft.Win32;
 
 namespace WebX
 {
@@ -11,10 +14,90 @@ namespace WebX
     {
         ReleasePackage offeredUpdate;
         CancellationTokenSource updateRequest;
-        bool installedUpdate;
-        void StopUpdates()
+        bool installedUpdate, preparingUpdate, updatesStopped;
+        FileStream stagedUpdate;
+        static string ExitConsent { get { return Path.Combine(Program.Data,"allow-update-on-exit.flag"); } }
+
+        static bool LastBrowser()
         {
+            if(Application.OpenForms.OfType<Browser>().Count(w=>!w.IsDisposed)>1)return false;
+            using(var self=Process.GetCurrentProcess())
+            {
+                var others=Process.GetProcessesByName(self.ProcessName);
+                try{return !others.Any(p=>p.Id!=self.Id);}
+                finally{foreach(var p in others)p.Dispose();}
+            }
+        }
+        void DiscardUpdate()
+        {
+            if(stagedUpdate!=null)stagedUpdate.Dispose();
+            stagedUpdate=null;
+        }
+        void StopUpdates(CloseReason reason=CloseReason.None)
+        {
+            updatesStopped=true;
             if(updateRequest!=null)updateRequest.Cancel();
+            try
+            {
+                // The checking window must be the last to exit. Never wait
+                // for a download or restart on shutdown, logoff or a crash.
+                if(stagedUpdate==null || reason!=CloseReason.UserClosing || restoringInterface ||
+                    !File.Exists(ExitConsent) || !LastBrowser())return;
+                stagedUpdate.Position=0;
+                using(var bytes=new MemoryStream())
+                {
+                    stagedUpdate.CopyTo(bytes);
+                    offeredUpdate.Install(bytes.ToArray(),Application.ExecutablePath,Program.DataRoot,
+                        Application.ProductVersion,()=>UpdateRegistration(offeredUpdate.Label));
+                }
+            }
+            catch(Exception){ /* Install rolls back on failure. The next daily check can retry. */ }
+            finally{DiscardUpdate();}
+        }
+
+        void ExitUpdateSetting(string field)
+        {
+            try
+            {
+                if(field=="enableExit")File.WriteAllText(ExitConsent,"WebX");
+                if(field=="disableExit")
+                {
+                    File.Delete(ExitConsent);
+                    if(preparingUpdate && updateRequest!=null)updateRequest.Cancel();
+                    if(stagedUpdate!=null || preparingUpdate)
+                        Send(new {kind="updateStatus",status="available",version=offeredUpdate.Label});
+                    DiscardUpdate();
+                }
+            }
+            catch(IOException){Notify("WebX could not save the update setting.");}
+            catch(UnauthorizedAccessException){Notify("Check your profile folder permissions.");}
+            Send(new {kind="updateSetting",enabled=File.Exists(ExitConsent),staged=stagedUpdate!=null,
+                version=offeredUpdate==null?"":offeredUpdate.Label});
+        }
+
+        async Task StageForExit(CancellationToken token)
+        {
+            preparingUpdate=true;
+            var package=offeredUpdate;
+            Send(new {kind="updateStatus",status="preparing",version=package.Label});
+            var bytes=await FetchReleaseFile(package.Url,package.Size,token);
+            token.ThrowIfCancellationRequested();
+            package.Verify(bytes);
+            if(updatesStopped || !File.Exists(ExitConsent))return;
+            string temp=Path.Combine(Program.Data,"update-"+Guid.NewGuid().ToString("N")+".tmp");
+            // Only this process can read the staged bytes. Windows removes
+            // them on close, even if the window exits unexpectedly.
+            var stream=new FileStream(temp,FileMode.CreateNew,FileAccess.ReadWrite,FileShare.None,
+                65536,FileOptions.Asynchronous|FileOptions.DeleteOnClose);
+            try
+            {
+                await stream.WriteAsync(bytes,0,bytes.Length,token);
+                token.ThrowIfCancellationRequested();
+                if(updatesStopped || !File.Exists(ExitConsent))return;
+                stagedUpdate=stream;
+                Send(new {kind="updateStatus",status="staged",version=package.Label});
+            }
+            finally{if(stream!=stagedUpdate)stream.Dispose();}
         }
 
         static async Task<byte[]> FetchReleaseFile(string url,long limit,CancellationToken token)
@@ -51,9 +134,24 @@ namespace WebX
             throw new InvalidDataException();
         }
 
+        static void UpdateRegistration(string version)
+        {
+            string installed=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","WebX");
+            if(!String.Equals(Application.ExecutablePath,Path.Combine(installed,"WebX.exe"),StringComparison.OrdinalIgnoreCase))return;
+            using(var key=Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\WebX",true))
+                if(key!=null && String.Equals(key.GetValue("InstallLocation") as string,installed,StringComparison.OrdinalIgnoreCase))
+                    key.SetValue("DisplayVersion",version);
+        }
+
         async void WebXUpdate(string field)
         {
-            if(updateRequest!=null || installedUpdate || active==null || active.Private ||
+            if(updatesStopped || active==null || active.Private)return;
+            if(field=="exitSetting" || field=="enableExit" || field=="disableExit")
+            {
+                ExitUpdateSetting(field);
+                return;
+            }
+            if(updateRequest!=null || installedUpdate || stagedUpdate!=null ||
                 (field!="auto" && field!="check" && field!="install"))return;
             bool install=field=="install";
             if(install && offeredUpdate==null)return;
@@ -66,7 +164,7 @@ namespace WebX
                     var bytes=await FetchReleaseFile(package.Url,package.Size,request.Token);
                     if(IsDisposed || request.IsCancellationRequested)return;
                     // Keep the short file swap on the UI thread so closing cannot interrupt it.
-                    package.Install(bytes,Application.ExecutablePath,Program.Data,Application.ProductVersion);
+                    package.Install(bytes,Application.ExecutablePath,Program.DataRoot,Application.ProductVersion,()=>UpdateRegistration(package.Label));
                     installedUpdate=true;
                     dirty=true;
                     Send(new {kind="updateStatus",status="installed",version=package.Label});
@@ -74,12 +172,19 @@ namespace WebX
                     var body=await FetchReleaseFile(ReleasePackage.Feed,1024*1024,request.Token);
                     if(IsDisposed || request.IsCancellationRequested)return;
                     offeredUpdate=ReleasePackage.Parse(System.Text.Encoding.UTF8.GetString(body),Application.ProductVersion);
-                    Send(new {kind="updateStatus",status=offeredUpdate==null?"current":"available",
+                    if(field=="auto" && offeredUpdate!=null && File.Exists(ExitConsent))
+                    {
+                        request.CancelAfter(TimeSpan.FromSeconds(120));
+                        await StageForExit(request.Token);
+                    }
+                    else Send(new {kind="updateStatus",status=offeredUpdate==null?"current":"available",
                         version=offeredUpdate==null?"":offeredUpdate.Label});
                 }
             } catch (Exception) {
-                if(!IsDisposed && ready)Send(new {kind="updateStatus",status=install?"installError":"error"});
+                if(!IsDisposed && ready)Send(new {kind="updateStatus",
+                    status=preparingUpdate?"available":install?"installError":"error"});
             } finally {
+                preparingUpdate=false;
                 updateRequest=null;
                 request.Dispose();
             }

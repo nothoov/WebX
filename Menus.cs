@@ -1,5 +1,6 @@
 using System;
 using System.Drawing;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
@@ -75,7 +76,8 @@ namespace WebX
                 chrome.Focus();
                 Send(new {kind="edit", action, text});
             };
-            if (c.field == "tab")
+            if (c.field == "back" || c.field == "forward") FillNavigationHistory(c,menu,add,line);
+            else if (c.field == "tab")
             {
                 var t = tabs.Find(x=>x.Id == c.id);
                 if (t==null) { menu.Dispose(); return; }
@@ -85,10 +87,21 @@ namespace WebX
                 line();
                 add("Reload","Ctrl+R",t.Core != null,()=>ReloadPage(t));
                 add("Duplicate tab","",true,()=>Add(t.Url,t.Private,true));
+                if(!t.Private) add("Move tab to new window","",CanMoveTab(t),()=>MoveTab(t,true));
+                add(t.Pinned?"Unpin tab":"Pin tab","",true,()=>TogglePin(t));
+                if(!t.Pinned && t.Private==active.Private)
+                {
+                    add(t.Group==null?"Add tab to group…":"Edit tab group…","",true,()=>Send(new {kind="editTabGroup",id=t.Id}));
+                    if(t.Group!=null)add("Remove tab from group","",true,()=>{ t.Group=null; PackGroups(); Render(); });
+                }
+                add(t.Muted?"Unmute tab":"Mute tab","",true,()=>ToggleMute(t));
+                if (CanSleepTab(t) && t.Private==active.Private) add("Put tab to sleep","",true,()=>SleepOne(t));
                 add("Copy clean link","",t.Url.Length>0,()=>CopyText(CleanLink.Clean(t.Url)));
                 line();
                 add("Close tab","Ctrl+W",true,()=>Remove(t));
-                add("Reopen closed tab","Ctrl+Shift+T",closed.Count>0,()=>HandleCommand(new Command{cmd="reopen"}));
+                add("Close other tabs","",CloseCandidates(t,false).Any(),()=>CloseRelated(t,false));
+                add("Close tabs to the right","",CloseCandidates(t,true).Any(),()=>CloseRelated(t,true));
+                if(!t.Private) add("Reopen closed tab","Ctrl+Shift+T",closed.Count>0 && !active.Private,()=>HandleCommand(new Command{cmd="reopen"}));
             }
             else if (c.field == "start")
             {

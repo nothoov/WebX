@@ -126,6 +126,14 @@ namespace WebX
                 File.ReadAllBytes(rules).SequenceEqual(new byte[]{4,5}),"Rollback lost installed files");
             Check(!Directory.EnumerateFiles(local,"*",SearchOption.AllDirectories).Any(),"Rejected update left staged files");
 
+            Reject<IOException>(()=>release.Install(data,exe,local,"0.2",()=>{
+                Check(File.ReadAllBytes(exe).SequenceEqual(next),"Commit called before installation");
+                throw new IOException("Registration could not be saved.");
+            }),"Commit failure should abort the update");
+            Check(File.ReadAllBytes(exe).SequenceEqual(old) && File.ReadAllText(notices)=="WebX 0.2\r\nOld notices" &&
+                File.ReadAllBytes(rules).SequenceEqual(new byte[]{4,5}),"Rollback after final replacement lost files");
+            Check(!Directory.EnumerateFiles(local,"*",SearchOption.AllDirectories).Any(),"Commit failure left staging files");
+
             release.Install(data,exe,local,"0.2");
             var info=FileVersionInfo.GetVersionInfo(exe);
             Check(info.ProductVersion=="0.3" && info.FileVersion=="0.3.0.0" && File.ReadAllBytes(exe).SequenceEqual(next),

@@ -27,7 +27,7 @@ namespace WebX
         Dictionary<string, SiteOptions> savedSites;
         static readonly SiteOptions defaults = new SiteOptions();
 
-        void ResetPrivateOptions() { privateSites.Clear(); }
+        void ResetPrivateOptions() { privateSites.Clear(); privateZoom.Clear(); }
 
         Dictionary<string, SiteOptions> Sites(bool hidden)
         {

@@ -22,6 +22,15 @@ namespace WebX
             public string version { get; set; }
             public string worker { get; set; }
             public bool contextReady { get; set; }
+            public string limits { get; set; }
+            public string Compatibility()
+            {
+                if(!String.IsNullOrEmpty(limits))return "Limited support · "+limits;
+                if(action && contextReady)return "Toolbar action runs on the selected tab.";
+                if(popup!=null)return contextReady?"Popup can access the selected tab with its existing permissions.":"Popup available. Selected-tab access may be limited.";
+                if(options!=null)return "Options available. No toolbar popup.";
+                return "No popup detected. Check background features on a supported page.";
+            }
             public bool action { get; set; }
             public int targetVersion { get; set; }
             public string reviewVersion { get; set; }
@@ -158,6 +167,17 @@ namespace WebX
                     }
                     package.Links.store=true;
                 }
+                var limits=new List<string>();
+                if(Object.Equals(version,2))limits.Add("legacy Manifest V2");
+                if(data.ContainsKey("side_panel"))limits.Add("no native side panel");
+                object permissions;
+                if(data.TryGetValue("permissions",out permissions) && permissions is object[])
+                {
+                    var names=((object[])permissions).OfType<string>();
+                    if(names.Contains("activeTab"))limits.Add("no temporary activeTab grant");
+                    if(names.Contains("nativeMessaging"))limits.Add("requires a native app");
+                }
+                package.Links.limits=String.Join(", ",limits);
                 package.Name=DisplayName(package.Folder,data);
                 package.Links.icon=Icon(package.Folder,data);
                 package.Links.version=data.ContainsKey("version") ? data["version"] as string : null;

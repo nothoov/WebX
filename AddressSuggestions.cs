@@ -151,7 +151,7 @@ namespace WebX
                         using(var shape=Rounded(new Rectangle(Px(5),y,Width-Px(10),rowHeight),Px(8)))
                             g.FillPath(mark,shape);
                     string label=rows[3*i];
-                    string glyph=label=="History"?"\uE81C":label=="Bookmark"?"\uE734":label=="Shortcut"?"\uE8A7":"\uE8AA";
+                    string glyph=label=="History"?"\uE81C":label=="Bookmark"?"\uE734":label=="Shortcut"?"\uE8A7":label=="Search"?"\uE721":"\uE8AA";
                     int tag=Width>=Px(310)?Px(80):0;
                     int w=Math.Max(1,Width-Px(62)-tag);
                     TextRenderer.DrawText(g,glyph,icon,new Rectangle(Px(8),y,Px(32),rowHeight),accent,TextStyle|TextFormatFlags.HorizontalCenter);

@@ -11,19 +11,20 @@ function groupPages(){
 }
 function libraryEntry(entry){
     const {key,kind,name,count,hosts,at}=entry;
-    const group=kind==='group',windowEntry=kind==='window';
+    const workspace=kind==='workspace',group=kind==='group'||workspace,windowEntry=kind==='window';
     const size=count===1?'1 tab':count+' tabs';
     const title=group?name:windowEntry?'Window · '+size:hosts[0];
     const time=new Date(at).toLocaleString([],{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
     const detail=[group?size:time,(group||windowEntry)?hosts.join(', '):''].filter(Boolean).join(' · ');
-    const action=group?'Open '+title+' in background tabs':'Restore '+title+' in this window';
+    const action=workspace?'Switch to '+title:group?'Open '+title+' in background tabs':'Restore '+title+' in this window';
     const remove=group?'Delete '+title:'Remove '+title+' from recently closed';
     const tool=(action,label,glyph)=>`<button class="btn" data-lib="${action}" title="${esc(label)}" aria-label="${esc(label)}">${icon(glyph)}</button>`;
     return `<div class="library-row" data-entry="${esc(key)}">
         <button class="library-open" data-lib="open" title="${esc(action)}" aria-label="${esc(action+' · '+detail)}">
-            ${icon(group?'FolderOpen':windowEntry?'AppWindow':'Undo2')}
+            ${icon(workspace?'AppWindow':group?'FolderOpen':windowEntry?'AppWindow':'Undo2')}
             <span class="ell"><bdi>${esc(title)}</bdi><small class="ell">${esc(detail)}</small></span>
         </button>
+        ${workspace?tool('updateWorkspace','Update '+name+' from open tabs','RotateCw'):''}
         ${group?tool('rename','Rename '+name,'Pencil'):''}
         ${tool('delete',remove,group?'Trash2':'X')}
     </div>`;
@@ -38,9 +39,12 @@ function drawLibrary(box){
             <button id="new-group">${icon('Plus')} Save open tabs</button>
             <button class="btn" id="refresh-library" aria-label="Refresh library" title="Refresh library">${icon('RotateCw')}</button>
         </div>
+        <button id="new-workspace">${icon('AppWindow')} Save workspace</button>
         <div id="library-editor"></div>
         <p id="library-message" role="status"></p>
         <div id="library-list">
+            <h3>Workspaces</h3>
+            <div id="workspaces"></div>
             <h3>Tab groups</h3>
             <div id="groups"></div>
             <hr><h3>Recently closed</h3>
@@ -65,15 +69,20 @@ function drawLibrary(box){
     }
     function edit(source,record,remove=false,draft=''){
         const creating=!record;
+        const workspace=record?.kind==='workspace'||source.id==='new-workspace';
+        const replace=source.dataset.lib==='updateWorkspace';
         const pages=creating?groupPages():[];
         if(creating&&!pages.length){message.textContent='Open a web page before saving a group.';return}
         returnTo=source;
         message.textContent='';
-        const title=remove?'Delete “'+record.name+'”?':creating?'New tab group':'Rename group';
+        const title=remove?'Delete “'+record.name+'”?':replace?'Update “'+record.name+'”?':
+            workspace?(creating?'Save workspace':'Rename workspace'):creating?'New tab group':'Rename group';
+        const label=workspace?'Workspace name':'Group name';
         editor.innerHTML=`<form autocomplete="off">
             <strong>${esc(title)}</strong>
-            ${remove?'<p>Open tabs will stay open.</p>':`<input class="field" id="group-name" maxlength="60" required placeholder="Group name" aria-label="Group name">`}
-            ${creating?`<div class="group-choices">
+            ${remove?'<p>Open tabs will stay open.</p>':replace?'':`<input class="field" id="group-name" maxlength="60" required placeholder="${label}" aria-label="${label}">`}
+            ${workspace&&(creating||replace)?`<p>${replace?'Replace the saved workspace with':'Save'} the regular pages in this window, including pins and tab groups. Up to 24 pages. Private and blank tabs stay out.</p>`:''}
+            ${creating&&!workspace?`<div class="group-choices">
                 <label><input type="checkbox" id="group-all"> <span id="group-count"></span></label>
                 <div id="group-pages">
                 ${pages.map(({id,host},i)=>`<label><input type="checkbox" value="${id}" ${i<groupLimit?'checked':''}>
@@ -82,22 +91,22 @@ function drawLibrary(box){
             </div>`:''}
             <div class="library-actions">
                 <button type="button" id="group-cancel">Cancel</button>
-                <button type="submit" id="group-save">${remove?'Delete':creating?'Save group':'Rename'}</button>
+                <button type="submit" id="group-save">${remove?'Delete':replace?'Update':creating?(workspace?'Save workspace':'Save group'):'Rename'}</button>
             </div>
         </form>`;
         const name=$('group-name'),submit=$('group-save');
         const selected=()=>Array.from(editor.querySelectorAll('#group-pages input:checked'),el=>el.value);
         const update=()=>{
             const count=selected().length;
-            if(creating){
+            if(creating&&!workspace){
                 const limit=Math.min(groupLimit,pages.length);
                 $('group-all').checked=count===limit;
                 $('group-all').indeterminate=count>0&&count<limit;
                 $('group-count').textContent=count+' of '+pages.length+' selected'+(pages.length>groupLimit?' · limit 24':'');
             }
-            submit.disabled=!remove&&(!name.value.trim()||creating&&(!count||count>groupLimit));
+            submit.disabled=!replace&&!remove&&(!name.value.trim()||creating&&!workspace&&(!count||count>groupLimit));
         };
-        if(creating)$('group-all').onchange=()=>{
+        if(creating&&!workspace)$('group-all').onchange=()=>{
             editor.querySelectorAll('#group-pages input').forEach((el,i)=>el.checked=$('group-all').checked&&i<groupLimit);
             update();
         };
@@ -111,6 +120,8 @@ function drawLibrary(box){
             e.preventDefault();
             if(submit.disabled)return;
             if(remove)request('delete',{selection:record.key});
+            else if(replace)request('updateWorkspace',{selection:record.key});
+            else if(creating&&workspace)request('createWorkspace',{value:name.value.trim()});
             else if(creating){
                 const links=selected();
                 const current=new Map(groupPages().map(p=>[p.id,p.host]));
@@ -130,6 +141,7 @@ function drawLibrary(box){
         else $('group-cancel').focus();
     }
     $('new-group').onclick=e=>edit(e.currentTarget);
+    $('new-workspace').onclick=e=>edit(e.currentTarget);
     $('refresh-library').onclick=()=>request('list');
     $('library-list').onclick=e=>{
         const button=e.target.closest('[data-lib]');
@@ -137,7 +149,7 @@ function drawLibrary(box){
         const entry=records.find(r=>r.key===button.closest('[data-entry]').dataset.entry);
         if(!entry)return;
         const field=button.dataset.lib;
-        if(field==='rename'||field==='delete'&&entry.kind==='group')edit(button,entry,field==='delete');
+        if(field==='rename'||field==='updateWorkspace'||field==='delete'&&['group','workspace'].includes(entry.kind))edit(button,entry,field==='delete');
         else request(field,{selection:entry.key});
     };
     root.addEventListener('report',({detail:m})=>{
@@ -148,8 +160,11 @@ function drawLibrary(box){
         const editing=!!editor.childElementCount;
         if(m.message&&!m.failed){editor.replaceChildren();returnTo=null}
         records=m.entries;
+        const workspaces=records.filter(r=>r.kind==='workspace');
         const groups=records.filter(r=>r.kind==='group');
-        const recent=records.filter(r=>r.kind!=='group');
+        const recent=records.filter(r=>r.kind==='window'||r.kind==='tab');
+        $('workspaces').innerHTML=workspaces.length?workspaces.map(libraryEntry).join('')+'<p>Select a workspace to switch regular tabs.</p>':
+            '<p>Save a window with its groups and pinned pages. Switch between saved setups here.</p>';
         $('groups').innerHTML=groups.length?groups.map(libraryEntry).join('')+'<p>Pages load when you select their tabs.</p>':
             '<p>Save a set of tabs to open together later.</p>';
         $('recent').innerHTML=!prefs.saveHistory?'<p>Recently closed tabs are off while browsing history is off.</p>':

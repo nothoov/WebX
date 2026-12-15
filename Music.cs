@@ -178,6 +178,7 @@ namespace WebX
             if(!Visible)Show();
             if(WindowState==FormWindowState.Minimized)
                 WindowState=wasMaximized ? FormWindowState.Maximized : FormWindowState.Normal;
+            if(ready && resumeOnShow)ResumeVisibleTabs();
             UpdateTray();
             if(music!=null)music.BrowserVisibility(true);
             Activate();

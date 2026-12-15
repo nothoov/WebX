@@ -161,13 +161,41 @@ test('navigation cannot persist a new session when history or resume is off', ()
     }
 });
 
-test('history clearing, history opt-out and changing startup remove both session keys', () => {
+test('pinning in place is saved, restores in order, and excludes private tabs', () => {
+    const ui = shell();
+    ui.render();
+    ui.render([tab(1), tab(2)], 2);
+    ui.render([{...tab(1), pinned: true}, tab(2)], 2);
+    assert.equal(ui.read('sessionPins'), 1);
+    ui.render([{...tab(1), pinned: true}, {...tab(3, 'https://private.test/', true), pinned: true}, tab(2)], 2);
+    const session = ui.read('session'), sessionPins = ui.read('sessionPins'), sessionIndex = ui.read('sessionIndex');
+    const next = shell({session, sessionPins, sessionIndex});
+    next.render();
+    next.offer();
+    assert.deepEqual(next.sent('restore'), [{cmd: 'restore', links, index: 1, pinnedCount: 1}]);
+    ui.render([tab(1), tab(2)], 2);
+    assert.equal(ui.storage.has('sessionPins'), false);
+});
+
+test('a capped session keeps pinned tabs and the active page', () => {
+    const tabs = Array.from({length: 30}, (_, i) => ({...tab(i+1), pinned: i < 2}));
+    const ui = shell();
+    ui.render();
+    ui.render(tabs, 30);
+    assert.equal(ui.read('sessionPins'), 2);
+    assert.equal(ui.read('session').length, 24);
+    assert.deepEqual(ui.read('session').slice(0, 2), links);
+    assert.equal(ui.read('session')[ui.read('sessionIndex')], tabs[29].url);
+});
+
+test('history clearing, history opt-out and changing startup remove all session keys', () => {
     for (const clear of [ui => ui.emit({kind: 'cleared'}), ui => ui.emit({kind: 'recoveryCleared'}),
         ui => ui.change({saveHistory: false}), ui => ui.change({startup: 'new'})]) {
-        const ui = shell({session: links, sessionIndex: 1});
+        const ui = shell({session: links, sessionIndex: 1, sessionPins: 1});
         ui.render();
         clear(ui);
         assert.equal(ui.storage.has('session'), false);
         assert.equal(ui.storage.has('sessionIndex'), false);
+        assert.equal(ui.storage.has('sessionPins'), false);
     }
 });

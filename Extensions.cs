@@ -180,7 +180,7 @@ namespace WebX
                             iconBudget-=icon.Length;
                         }
                         return new { id = x.Id, name = ExtensionText(x.Name), enabled = x.IsEnabled,
-                            icon, pages.version, pages.store, pages.reviewVersion, pages.action,
+                            icon, pages.version, pages.store, pages.reviewVersion, pages.action, compatibility=pages.Compatibility(),
                             popup = ExtensionPackage.PageUrl(x.Id,pages.popup) != null,
                             options = ExtensionPackage.PageUrl(x.Id,pages.options) != null };
                     })

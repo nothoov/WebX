@@ -41,7 +41,7 @@ try {
     $options = @('/nologo','/platform:x64','/optimize+','/codepage:65001','/target:winexe',"/out:$OutDir\WebX.exe",
         '/win32icon:Art\WebX.ico','/win32manifest:WebX.manifest','/r:System.Web.Extensions.dll','/r:System.Net.Http.dll',
         '/r:System.Security.dll','/r:System.IO.Compression.dll','/r:System.IO.Compression.FileSystem.dll',
-        '/resource:VideoResume.js,video.resume','/resource:FillLogin.js,login.fill','/resource:ExtensionTarget.js,extension.target',
+        '/resource:VideoResume.js,video.resume','/resource:FillLogin.js,login.fill','/resource:ExtensionTarget.js,extension.target','/resource:Reader.js,reader','/resource:Cinema.js,cinema',
         '/resource:Audio.js,booster','/resource:Playback.js,playback','/resource:MiniMedia.js,music','/resource:Rules\normal.txt.gz,rules','/resource:Art\dusk.jpg,dusk.jpg','/resource:Art\WebX.ico,icon',
         "/resource:$packed,guard.dll.gz",'/resource:GuardCosmetics.js,guard.cosmetics','/resource:YouTubePlayer.js,guard.youtube',
         "/resource:$sdk\runtimes\win-x64\native\WebView2Loader.dll,loader")
@@ -53,7 +53,7 @@ try {
         $options += "/resource:$sdk\lib\net462\$dll.dll,$dll"
     }
     foreach ($file in Get-ChildItem -LiteralPath UI -File) { $options += "/resource:$($file.FullName),$($file.Name)" }
-    $notices = @('WebX 0.2.13', 'WebX Guard includes an unmodified HaGeZi Multi NORMAL list (GPL-3.0).',
+    $notices = @('WebX 0.3', 'WebX Guard includes an unmodified HaGeZi Multi NORMAL list (GPL-3.0).',
         'Source and updates at https://github.com/hagezi/dns-blocklists', 'The bundled list is in Rules/normal.txt.gz in the source package.', '',
         (Get-Content -Raw -LiteralPath 'Brands.md'))
     foreach ($file in Get-ChildItem -LiteralPath Notices -File) { $notices += @('', $file.Name,'', (Get-Content -Raw -LiteralPath $file.FullName)) }

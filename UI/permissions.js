@@ -72,6 +72,7 @@ function drawSiteInfo(box){
     </div>`;
     $('wx-perm-all').onclick=()=>navigateSettings('webx://settings/permissions');
     const root=$('wx-perm-site');
+    if(origin&&!active.busy&&typeof showConnection==='function')showConnection(root,origin);
     if (!origin || active.busy) {
         root.querySelector('.perm-note').textContent=active.busy?'Waiting for this site to load…':'Permissions are unavailable for this page.';
         $('wx-perm-refresh').disabled=true;

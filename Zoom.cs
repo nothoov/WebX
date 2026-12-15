@@ -18,7 +18,12 @@ namespace WebX
             // The new-tab page shares the interface WebView. Resize its content
             // only, leaving the address bar, menu and other tabs at normal size.
             if (home) tab.HomeZoom = Math.Max(50, Math.Min(200, next));
-            else if (tab.Core != null) tab.View.ZoomFactor = Math.Max(30, Math.Min(400, next))/100.0;
+            else if (tab.Core != null)
+            {
+                int value = direction==0 ? preferences.pageZoom : Math.Max(30, Math.Min(400, next));
+                tab.View.ZoomFactor = value/100.0;
+                SaveSiteZoom(tab,value);
+            }
             // A programmatic ZoomFactor change does not raise ZoomFactorChanged.
             // Publish the actual value immediately, even on an otherwise idle page.
             Render();

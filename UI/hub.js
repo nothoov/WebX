@@ -98,11 +98,16 @@ function drawHub(box){
             <button class="btn" data-cmd="full" aria-label="Full screen" title="Full screen (F11)">${icon('Maximize')}</button>
           </div>
         </div>
-        ${active.url?item('Search','Find in page','data-cmd="find"','Ctrl+F')+item('Printer','Print','data-cmd="print"','Ctrl+P')+item('Share2','Save and share','data-pane="share"',icon('ChevronRight'))+'<hr>':''}
+        ${active.url?item('Search','Find in page','data-cmd="find"','Ctrl+F')+
+          item('BookOpen','Reader view','data-cmd="reader"','Alt+R')+
+          item('Printer','Print','data-cmd="print"','Ctrl+P')+
+          item('Share2','Save and share','data-pane="share"',icon('ChevronRight'))+'<hr>':''}
         ${active.hidden?'':item('LayoutGrid','Extensions','id="hub-extensions"',icon('ChevronRight'))}
         ${item('Gauge','Memory saver','data-pane="memory"',['Off','Balanced','Maximum'][prefs.memory])}
         ${active.url?item('Columns2','Split view','data-pane="split"',state.sideTab?'On':icon('ChevronRight')):''}
         ${item('Eraser','Delete browsing data','data-pane="erase"','Ctrl+Shift+Del')}
+        ${item('Search','Command palette','data-pane="commands"','Ctrl+K')}
+        ${active.url?item('SlidersHorizontal','Page tools','data-pane="studio"',icon('ChevronRight')):''}
         ${item('SlidersHorizontal','More tools','data-pane="tools"',icon('ChevronRight'))}
         </div>
         <div class="hubfoot">
@@ -415,8 +420,12 @@ function extraPane(box){
         box.innerHTML=`
           ${item('Search','Search tabs','data-pane="tabsearch"','Ctrl+Shift+A')}
           ${item('EyeOff','New private tab','data-cmd="private"')}
-          ${active.hidden?'':item('FolderOpen','Tab groups and recently closed','data-pane="library"',icon('ChevronRight'))}
+          ${active.hidden?'':item('FolderOpen','Workspaces and tab library','data-pane="library"',icon('ChevronRight'))}
           ${active.hidden||!prefs.saveHistory?'':item('Undo2','Reopen closed tab','data-cmd="reopen"','Ctrl+Shift+T')}
+          ${active.hidden?'':item('AppWindow','Profiles and website apps','data-open-profiles=""')}
+          ${active.hidden||active.busy||!active.url.startsWith('https://')?'':item('AppWindow','Save and open as app','data-app-launch=""')}
+          ${item('Palette','Customize toolbar','data-pane="toolbar"')}
+          ${item('Monitor','Live performance','data-pane="performance"')}
           ${item('SquarePen','Name this window','id="rename"')}
           <hr>${toggle('Vertical tabs','side',prefs.side)}
           ${item('Gauge','Performance','data-pane="memory"')}

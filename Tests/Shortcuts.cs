@@ -15,6 +15,7 @@ internal class Shortcuts
     static CoreWebView2 page;
     static readonly JavaScriptSerializer json=new JavaScriptSerializer();
     static readonly List<string> messages=new List<string>();
+    static readonly List<string> queries=new List<string>();
     static int failures;
 
     [STAThread] static int Main(string[] args)
@@ -44,6 +45,11 @@ internal class Shortcuts
                         var data=json.Deserialize<Dictionary<string,object>>(e.WebMessageAsJson);
                         string cmd=data["cmd"] as string;
                         if(cmd=="navigate"||cmd=="newlink"||cmd=="backgroundLink")messages.Add(cmd+" "+data["url"]);
+                        if(cmd=="webSuggest"){
+                            queries.Add((string)data["value"]);
+                            page.PostWebMessageAsJson(json.Serialize(new {kind="webSuggestions",id=data["id"],
+                                index=data["index"],query=data["value"],words=new[]{"volcanic islands"}}));
+                        }
                     };
                     page.Navigate("https://shortcuts.test/index.html");
                     if(!await loaded.Task)throw new Exception("UI load failed");
@@ -166,5 +172,69 @@ internal class Shortcuts
             prefs.saveHistory=false;historyLog=[];show('history');
             return $('results').textContent.includes('History is off');
         })()")=="true","An empty history with saving off explains how to enable it");
+        await Collections();
+    }
+
+    static async Task Collections()
+    {
+        Check(await page.ExecuteScriptAsync(@"(()=>{
+            const html='<DL><p><DT><H3>References</H3><DL><p><DT><H3>Space</H3><DL><p>'+
+                '<DT><A HREF=https://space.test/>Orbit</A></DL><p></DL><p></DL><p>';
+            const rows=readProfileFile(html,false).links;
+            if(rows[0]?.folder?.join('/')!=='References/Space')return false;
+            const data=readProfileFile(JSON.stringify({format:'WebX',version:1,bookmarks:rows}),true);
+            return data.links[0].folder.join('/')==='References/Space';
+        })()")=="true","HTML and WebX backups retain nested bookmark folders");
+        Check(await page.ExecuteScriptAsync(@"(()=>{
+            show('bookmarks');$('folder-new').click();
+            const form=$('folder-tools').querySelector('form');
+            form.querySelector('input').value='Travel';
+            form.requestSubmit();
+            const source=$('results').querySelector('[data-visit]');
+            const dest=$('results').querySelector('.folder-row');
+            if(!source||!dest)return false;
+            const dataTransfer=new DataTransfer();
+            for(const [target,type] of [[source,'dragstart'],[dest,'dragover'],[dest,'drop']])
+                target.dispatchEvent(new DragEvent(type,{bubbles:true,cancelable:true,dataTransfer}));
+            $('results').querySelector('.folder-row').click();
+            if(!document.querySelector('[data-rename]')||bookmarks[0].folder[0]!=='Travel')return false;
+            document.querySelector('[data-rename]').click();
+            document.querySelector('.bookmark-edit input').value='Revised';
+            document.querySelector('.bookmark-edit').requestSubmit();
+            return read('bookmarks')[0].folder[0]==='Travel'&&bookmarks[0].title==='Revised';
+        })()")=="true","Dragging to a folder and editing its bookmark preserve the path");
+        Check(await page.ExecuteScriptAsync(@"(()=>{
+            prefs.saveHistory=true;
+            active={id:7,url:'https://post.test/',title:'Article'};
+            show('reading');document.querySelector('.reading-add').click();
+            return readingRows().length===1 && !!document.querySelector('.reading-items progress');
+        })()")=="true","Manually saved article");
+        page.PostWebMessageAsJson(json.Serialize(new {kind="readingProgress",id=7,url="https://post.test/",percent=37}));
+        await Task.Delay(150);
+        Check(await page.ExecuteScriptAsync(@"(()=>{
+            if(readingRows()[0].percent!==37||document.querySelector('.reading-items progress').value!==37)return false;
+            active={id:8,url:'https://private.test/',hidden:true};
+            trackReading();show('reading');
+            return !readingSample&&!document.querySelector('.reading-items')&&readingRows().length===1;
+        })()")=="true","Reading progress and private tab isolation");
+        Check(await page.ExecuteScriptAsync(@"(()=>{
+            active={id:9,url:'https://post.test/'};show('');
+            historyLog=[{title:'Frequent',url:'https://frequent.test/article?private=1',visits:8}];
+            const input=$('url');
+            input.focus();input.value='freq';
+            input.dispatchEvent(new InputEvent('input',{inputType:'insertText'}));
+            return input.value==='frequent.test' && input.selectionStart===4 && input.selectionEnd===13;
+        })()")=="true","Inline completion selects the host suffix without copying a path or query");
+        const string typeQuery="(()=>{const bar=$('url');bar.value='volcanic';bar.dispatchEvent(new InputEvent('input',{inputType:'insertText'}))})()";
+        await page.ExecuteScriptAsync("prefs.webSuggestions=false;"+typeQuery);
+        await Task.Delay(500);
+        await page.ExecuteScriptAsync("prefs.webSuggestions=true;active.hidden=true;"+typeQuery);
+        await Task.Delay(500);
+        Check(queries.Count==0,"No search provider requests by default or in a private tab");
+        await page.ExecuteScriptAsync("active.hidden=false;"+typeQuery);
+        await Task.Delay(650);
+        Check(queries.SequenceEqual(new[]{"volcanic"})&&
+            await page.ExecuteScriptAsync("$('address-results').textContent.includes('volcanic islands')")=="true",
+            "An opted-in search suggestion reaches the address list");
     }
 }

@@ -17,6 +17,7 @@ namespace WebX
         async Task ImportBrave(Command c)
         {
             if (privateWindow || active == null || active.Private) return;
+            int generation = interfaceGeneration;
             string message = await Task.Run(() => {
                 string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                     @"BraveSoftware\Brave-Browser\User Data");
@@ -29,9 +30,9 @@ namespace WebX
                 else reply = BrowserImport.Read(root,c.id,c.history,c.bookmarks);
                 return new JavaScriptSerializer { MaxJsonLength=8000000 }.Serialize(reply);
             });
-            if (!ready || IsDisposed || active == null || chrome.CoreWebView2.Source != Home) return;
+            if (!ready || WindowEnding || active == null || generation != interfaceGeneration) return;
             if (active.Private) { Send(new { kind=c.cmd, id=c.id, error="Import canceled. Open a regular tab to try again." }); return; }
-            chrome.CoreWebView2.PostWebMessageAsJson(message);
+            PostInterface(message);
         }
     }
 #endif
@@ -45,7 +46,7 @@ namespace WebX
             public bool history, bookmarks;
         }
 
-        internal class Bookmark { public string url, title; }
+        internal class Bookmark { public string url, title; public string[] folder; }
         internal sealed class Visit : Bookmark { public long at; }
         internal sealed class Result
         {
@@ -142,18 +143,24 @@ namespace WebX
             return obj != null && obj.TryGetValue(key,out value) ? value : null;
         }
 
-        static IEnumerable<Bookmark> Links(object node)
+        static IEnumerable<Bookmark> Links(object node,string[] path)
         {
             if (Field(node,"type") as string == "url")
             {
                 string url = Field(node,"url") as string;
-                if (Valid(url)) yield return new Bookmark { url=url, title=Title(Field(node,"name") as string,url) };
+                if (Valid(url)) yield return new Bookmark { url=url, title=Title(Field(node,"name") as string,url), folder=path };
                 yield break;
             }
             var children = Field(node,"children") as object[];
             if (children == null) yield break;
+            string name = Controls.Replace(Field(node,"name") as string ?? "", " ").Trim();
+            if (name.Length > 0 && path.Length < 24)
+            {
+                if (name.Length > 96) name = name.Substring(0,Char.IsHighSurrogate(name[95]) ? 95 : 96);
+                path = path.Concat(new[]{name}).ToArray();
+            }
             foreach (var child in children)
-                foreach (var link in Links(child)) yield return link;
+                foreach (var link in Links(child,path)) yield return link;
         }
 
         static void ReadBookmarks(string path, Result result)
@@ -172,7 +179,7 @@ namespace WebX
             int space = 1000000;
             var seen = new HashSet<string>(StringComparer.Ordinal);
             foreach (string name in new[] { "bookmark_bar", "other", "synced" })
-                foreach (var link in Links(Field(roots,name)))
+                foreach (var link in Links(Field(roots,name),new string[0]))
                 {
                     if (!seen.Add(link.url)) continue;
                     if (!Fits(link,result.bookmarks.Count,3000,ref space,result)) return;

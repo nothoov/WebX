@@ -52,7 +52,8 @@ function startBookmarkSync(action){
     if(action==='sync'||action==='connect'){
         try{
             source=JSON.parse(localStorage.getItem('bookmarks')||'[]');
-            items=profileLinks(source);
+            // Sync shares only titles and links. Folder names stay on this device.
+            items=profileLinks(source).map(({url,title})=>({title,url}));
             if(items.length>10000||JSON.stringify(items).length>4000000)throw new Error();
         }catch{
             s.note='Check your bookmarks. Sync supports up to 10,000 links and 4 MB.';
@@ -88,6 +89,7 @@ function mergeSyncedBookmarks({source,items},incoming){
     for(let i=0;i<next.length;i++){
         const b=local.get(next[i].url);
         if(b&&profileLinks([b])[0]?.title===next[i].title)next[i]=b;
+        else if(b?.folder)next[i]={...next[i],folder:b.folder};
     }
     next.push(...extra);
     if(JSON.stringify(next)!==JSON.stringify(latest)){

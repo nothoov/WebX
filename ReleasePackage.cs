@@ -85,7 +85,13 @@ namespace WebX
             }
         }
 
-        public void Install(byte[] data,string exe,string localData,string installed)
+        static byte[] FileDigest(string path)
+        {
+            using(var sha=SHA256.Create())
+            using(var stream=File.OpenRead(path))return sha.ComputeHash(stream);
+        }
+
+        public void Install(byte[] data,string exe,string localData,string installed,Action commit=null)
         {
             Verify(data);
             if(!String.Equals(Path.GetFileName(exe),"WebX.exe",StringComparison.OrdinalIgnoreCase) ||
@@ -113,6 +119,7 @@ namespace WebX
                 var info=FileVersionInfo.GetVersionInfo(stage[0]);
                 if(info.ProductName!="WebX" || ParseVersion(info.ProductVersion)!=Number ||
                     File.ReadLines(stage[1]).FirstOrDefault()!="WebX "+info.ProductVersion)throw new InvalidDataException();
+                var expected=stage.Take(count).Select(FileDigest).ToArray();
                 int replaced=0;
                 try {
                     for(int i=count-1;i>=0;i--){
@@ -120,6 +127,11 @@ namespace WebX
                         replaced++;
                         File.Move(stage[i],files[i]);
                     }
+                    // Include the installed files and setup registration in
+                    // the same rollback boundary as the executable swap.
+                    for(int i=0;i<count;i++)
+                        if(!FileDigest(files[i]).SequenceEqual(expected[i]))throw new InvalidDataException();
+                    if(commit!=null)commit();
                 } catch {
                     for(int i=count-replaced;i<count;i++){
                         if(!File.Exists(files[i]))File.Move(old[i],files[i]);

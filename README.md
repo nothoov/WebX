@@ -18,17 +18,19 @@
 
 ## Get started
 
-This source tree builds **WebX 0.2.13**. [Download the Windows x64 ZIP](https://github.com/nothoov/WebX/releases/download/v0.2.13/WebX-v0.2.13-Windows-x64.zip) or [get the source](https://github.com/nothoov/WebX/releases/download/v0.2.13/WebX-v0.2.13-Source.zip).
+Choose a **WebX 0.3** download for Windows x64.
 
-1. Use the **Windows x64** ZIP to run WebX, or build from this source folder using the steps below.
-2. Extract the entire ZIP and keep the `Licenses` folder with `WebX.exe`.
-3. Open **WebX.exe**. Use the four squares in the toolbar to open the menu. Enter `webx://settings` in the address bar to customize WebX.
+- [Run Setup](https://github.com/nothoov/WebX/releases/download/v0.3/WebX-v0.3-Setup-x64.exe) to install WebX for your Windows account. You can remove it from Windows Settings.
+- [Download the portable ZIP](https://github.com/nothoov/WebX/releases/download/v0.3/WebX-v0.3-Windows-x64.zip) to run WebX without installing it. Extract the entire ZIP and keep the `Licenses` folder with `WebX.exe`. Profile data still lives in your Windows account.
+- [Download the source](https://github.com/nothoov/WebX/releases/download/v0.3/WebX-v0.3-Source.zip) to build it yourself.
+
+Open WebX and use the four squares in the toolbar to open the menu. Enter `webx://settings` in the address bar to customize the browser.
 
 WebX is an unsigned early release. It runs on 64-bit Windows with .NET Framework 4.8 and the [Microsoft Edge WebView2 Evergreen Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/). To upgrade, close WebX and replace the program files. Your profile stays in `%LOCALAPPDATA%\WebX`.
 
 ### Bring your pages over
 
-Open **Settings → Get started → Import from another browser → Choose profile** in a regular tab. Select a local Brave profile, choose history or bookmarks, then click **Import selected**. If the database is busy, close the source browser and retry. WebX reads the original files locally and skips duplicate addresses. Bookmarks are imported as a flat list. Each import supports up to 3,000 bookmarks and 10,000 history entries, subject to storage limits. You can also import bookmarks from an HTML file.
+Open **Settings → Get started → Import from another browser → Choose profile** in a regular tab. Select a local Brave profile, choose history or bookmarks, then click **Import selected**. If the database is busy, close the source browser and retry. WebX reads the original files locally and skips duplicate addresses. WebX keeps nested bookmark folders during profile import. Folder organization stays local when you sync bookmarks. Each import supports up to 3,000 bookmarks and 10,000 history entries, subject to storage limits. You can also import bookmarks from an HTML file.
 
 ### Import saved passwords
 
@@ -131,9 +133,22 @@ WebX saves batch downloads under unique names. Certain executable and shortcut f
 
 ## Recovery, permissions and updates
 
+- **Window recovery** reloads the interface if its renderer stops. If the entire browser engine stops, WebX rebuilds the window, reopens the visible pages and leaves other tabs asleep until selected. Unsaved edits, private sign-ins and active browser downloads can be lost. If recovery fails, WebX offers to retry or close the window.
 - **Crash recovery** offers to restore regular pages after an unexpected exit. When history is enabled, WebX protects the recovery list with your Windows account and tracks up to 24 page addresses per window. A restore opens up to 24 pages, with background pages loading when selected. A normal exit removes that window’s recovery list. Unsaved forms and playback positions are outside the recovery list.
 - **Site permissions** opens from the icon beside a website address. Manage access to the camera, microphone, location, notifications and other features. Allowing access requires confirmation. Review stored decisions at `webx://settings/permissions`. Ask or Default restores the runtime’s policy, which can be silent for some permissions.
-- **Browser updates** are under **Settings → About WebX**. By default, regular windows check the public [nothoov/WebX releases](https://github.com/nothoov/WebX/releases) on GitHub once per day while running. You can turn checks off. WebX downloads a new version when you choose **Install**. It checks the Windows ZIP against the release’s SHA-256 digest and verifies the packaged version. These builds are unsigned. Reopen WebX to use the update. The previous executable is kept under `%LOCALAPPDATA%\WebX\Previous versions` or beside the app when it is on a different drive.
+- **Browser updates** are under **Settings → About WebX**. By default, regular windows check the public [nothoov/WebX releases](https://github.com/nothoov/WebX/releases) on GitHub once per day while running. You can turn checks off. Choose **Install** for a manual update. To prepare updates automatically, enable **Install updates on exit**. Once an update is ready, close your other WebX windows first and exit the window that prepared it last. WebX attempts to restore the previous executable if replacement fails. It checks the Windows ZIP against the release’s SHA-256 digest and verifies the packaged version. These builds are unsigned. Reopen WebX to use the update. The previous executable is kept under `%LOCALAPPDATA%\WebX\Previous versions` or beside the app when it is on a different drive.
+
+## New in WebX 0.3
+
+- **Find an action.** Press **Ctrl+K** and type a command such as “Screenshot” or “Gaming mode”. Use **Customize toolbar** to reorder buttons and hide ones you rarely use. Page color matching is optional and works on pages that supply a supported theme color.
+- **Organize tabs.** Hover for a preview, collapse a group, or save a workspace to return to later. Drag a regular tab out to a new window or into another window in the same profile. Moving between windows reopens the address and keeps pin and mute settings. Save unfinished forms first. The page’s back and forward history stays behind.
+- **Separate profiles.** Set up a second local profile for work or a shared computer. From a secure page, choose **More tools → Save and open as app** to open the site in its own window. It shares your selected profile and saves the HTTPS address without the query or fragment.
+- **Read later.** Open **Ctrl+B** for folders and the reading list. WebX tracks reading progress on supported pages with history enabled. Private pages don’t contribute progress. Press **Alt+R** for reader view.
+- **Control a site.** Open site information beside the address to inspect the connection, manage permissions or clear that site’s data. WebX remembers zoom by site. Private zoom changes stay in memory.
+- **Use page tools.** Isolate a video with Cinema mode or save a region, visible area or full page as PNG. Very large pages may be scaled down or exceed the capture limit. Translation opens Google Translate and sends your selected text or the page address when you choose that action.
+- **Choose what to share.** Address matches use local activity. Optional live suggestions send search text to DuckDuckGo and stay off in private tabs. Optional crash reports stay on this PC.
+- **Watch resource use.** Performance shows CPU, memory and GPU readings when Windows supplies them. Gaming mode puts eligible idle tabs to sleep sooner while WebX is in the background. Audio and downloads stay active.
+- **Recover from interruptions.** WebX can rebuild its interface if the browser control stops responding. Failed page loads offer recovery actions. Some interrupted pages may need to reload.
 
 ## Make it yours
 
@@ -141,8 +156,11 @@ WebX saves batch downloads under unique names. Certain executable and shortcut f
 | --- | --- |
 | WebX Guard | Click the shield for a live count of blocked requests. Change ad and tracker filtering, block scripts or make an exception for a site. |
 | Tabs | Drag tabs into order. Choose horizontal or collapsible vertical tabs, or switch on Compact toolbar in Appearance. Restore up to 24 regular pages on startup. |
+| Pin and manage tabs | Right-click a tab to pin it, mute it or put an idle background tab to sleep. **Restore previous tabs** remembers pins on regular pages when history is enabled. Use **Close other tabs** or **Close tabs to the right** to tidy up. Both skip pinned tabs, playing audio, the mini player, active tab downloads and tabs in the other privacy mode. |
+| Page history | Right-click Back or Forward to jump to one of the 12 nearest pages in that tab. |
+| Reader view | On an article, press **Alt+R** or choose **WebX menu → Reader view**. Adjust the text size or switch between Night, Paper and Sepia. Press **Esc** to return to the same spot. Some page layouts lack readable article text. |
 | Split view | With a site open, choose **WebX menu → Split view**. Pick another website tab, click a pane to control it, and use the split button to resize, mute either side or end the split. |
-| Tab library | Under **History** or **More tools**, choose **Tab groups and recently closed**. Save up to 24 regular pages per group. With history enabled, reopen recently closed tabs and windows in the current window. Background pages load when selected. |
+| Tab library | Under **History** or **More tools**, choose **Workspaces and tab library**. Save up to 24 regular pages per group. With history enabled, reopen recently closed tabs and windows in the current window. Background pages load when selected. |
 | Task manager | Press **Shift+Esc** to check individual renderer memory and sleep an eligible background tab. Tabs can share a renderer, so adding the readings can double-count memory. |
 | Memory saver | Sleep idle tabs manually or automatically after five minutes or ten seconds. Automatic sleeping starts off. WebX skips the active tab and tabs playing audio, loading or downloading. |
 | New tab | Choose Dusk, Aurora or Slate. Show or hide the clock, edit shortcuts or start with a blank page. |
@@ -190,11 +208,15 @@ While the player has focus, press **Space** to play or pause, **Left** or **Righ
 
 | Shortcut | Action |
 | --- | --- |
+| Ctrl+K | Search browser commands |
+| Ctrl+Shift+S | Choose a screenshot area |
 | Ctrl+L | Focus the address bar |
 | Ctrl+T / Ctrl+W | Open or close a tab |
 | Ctrl+Shift+T | Reopen a closed regular tab |
 | Ctrl+N / Ctrl+Shift+N | Open a regular or private window |
 | Ctrl+Tab / Ctrl+Shift+A | Switch tabs or search tabs |
+| Ctrl+Shift+Page Up / Page Down | Move the active tab left or right within its pinned or unpinned section |
+| Alt+R | Toggle Reader view on the current article |
 | Ctrl+D / Ctrl+B | Toggle a bookmark or open bookmarks |
 | Ctrl+Shift+B | Show or hide the bookmarks bar |
 | Ctrl+H / Ctrl+J | Open history or the download manager |
@@ -243,6 +265,13 @@ For additional tests on Windows, run these commands after the build. They reuse 
 .\Tests\Audio.ps1
 .\Tests\Extensions.ps1
 .\Tests\ExtensionTarget.ps1
+.\Tests\ShellRecovery.ps1
+.\Tests\Profiles.ps1
+.\Tests\NativeDownloads.ps1 -BrowserTools
+.\Installer\Build.ps1 -Test
+.\Tests\TabActions.ps1
+.\Tests\NativeDownloads.ps1 -NavigationHistory
+.\Tests\NativeDownloads.ps1 -Reader
 node Tests/BookmarkUI.cjs
 node Tests/ExtensionUI.cjs
 node Tests/ExtensionUpdatesUI.cjs
@@ -250,6 +279,8 @@ node Tests/MiniMedia.cjs
 ```
 
 The sign-in tests use generated logins and a local page. Video tests close and reopen a separate test profile with a generated clip. Use `.\Tests\Audio.ps1 -MiniPlayer` for picture-in-picture. After installing the optional media tools, `.\Tests\NativeDownloads.ps1 -Media` converts a generated clip over loopback. With Node.js 24 installed, run `node Tests/Session.js` for tab restoration, `node Tests/AddressMatches.cjs` for address suggestions and `node Rules/Guard/rebuild.cjs --verify` to verify the bundled lists.
+
+The shell recovery test runs a hidden WebX window with a fresh WebView2 profile and loopback pages. It deliberately stops the test window’s renderer and then its browser process to check that tab updates resume.
 
 ## Help and credits
 

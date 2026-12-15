@@ -88,6 +88,7 @@ namespace WebX
                 await view.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(VideoMenuScript);
                 if (view.IsDisposed || view!=t.View || IsDisposed) return;
                 t.Ready = true;
+                if (t.Muted) view.CoreWebView2.IsMuted = true;
                 Connect(t, view);
                 LowerTarget(t);
                 t.Core.Navigate(t.Url);
@@ -148,7 +149,7 @@ namespace WebX
             view.GotFocus += (s,e) => { if (t == active && view == t.View) DismissContext(); };
             core.ContextMenuRequested += (s,e) => {
                 DismissContext();
-                try { if(view==t.View)MediaMenu(t,e); }
+                try { if(view==t.View){MediaMenu(t,e); ExtraMenu(t,e);} }
                 catch(Exception){ /* Keep the default menu available if a frame disappears. */ }
             };
             view.ZoomFactorChanged += (s,e) => dirty = true;
@@ -199,6 +200,9 @@ namespace WebX
                     t.Hits = 0; t.Domains.Clear(); t.Icon = "";
                 }
                 t.Navigation = e.NavigationId;
+                t.ErrorText = t.Accent = null;
+                t.PageCrashed = false;
+                if (t==active || t==sideTab) LayoutContent();
                 if (Protection.Host(t.Url)!=Protection.Host(e.Uri)) Forget(t);
                 t.Url = e.Uri; t.Busy = true; dirty = true;
                 ApplyOptions(t);
@@ -240,6 +244,8 @@ namespace WebX
             core.NavigationCompleted += (s,e) => {
                 if (t.View != view || t.Navigation != e.NavigationId) return;
                 t.Busy = false; dirty = true;
+                if (!e.IsSuccess) ShowLoadFailure(t,e.WebErrorStatus);
+                else { ApplySiteZoom(t); ReadPageColor(t); }
                 var source=core.Source;
                 if (!Address.IsWeb(source)) return;
                 t.Url = source;
@@ -342,8 +348,20 @@ namespace WebX
                 CountBlock(t,request);
             };
             core.ProcessFailed += (s,e) => {
-                if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessExited && t.View == view)
-                    Later(() => ReloadPage(t));
+                if (t.View != view || WindowEnding) return;
+                if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited)
+                    InterfaceLost(true);
+                else if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessExited)
+                    Later(() => {
+                        if (WindowEnding || t.View!=view) return;
+                        t.Busy=false;
+                        t.PageCrashed=true;
+                        t.ErrorText="This tab stopped responding and its page closed.";
+                        RecordFailure("page renderer", t.Private);
+                        if(full && active==t)SetFullscreen(false,true);
+                        LayoutContent();
+                        dirty=true;
+                    });
             };
         }
     }

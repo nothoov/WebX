@@ -11,13 +11,13 @@ using Microsoft.Web.WebView2.Core;
 [assembly: AssemblyProduct("WebX")]
 [assembly: AssemblyTitle("WebX")]
 [assembly: AssemblyDescription("WebX Browser for Windows x64")]
-[assembly: AssemblyInformationalVersion("0.2.13")]
-[assembly: AssemblyVersion("0.2.13.0")]
-[assembly: AssemblyFileVersion("0.2.13.0")]
+[assembly: AssemblyInformationalVersion("0.3")]
+[assembly: AssemblyVersion("0.3.0.0")]
+[assembly: AssemblyFileVersion("0.3.0.0")]
 
 namespace WebX
 {
-    static class Program
+    static partial class Program
     {
         public static string Data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WebX");
         public static Stream Asset(string name) { return typeof(Program).Assembly.GetManifestResourceStream(name); }
@@ -47,8 +47,8 @@ namespace WebX
             Application.SetCompatibleTextRenderingDefault(false);
             try
             {
-                string target = args.Length > 0 && Address.IsWeb(args[0]) ? args[0] : null;
-                if (args.Length == 1 && target != null && ExternalLinks.TrySend(target)) return;
+                string target = SelectProfile(args);
+                if (AppSite == null && target != null && args.Length==1 && ExternalLinks.TrySend(target)) return;
                 var loader = Read("loader");
                 var folder = Path.Combine(Data, "Runtime", "1.0.4370.26");
                 Directory.CreateDirectory(folder);

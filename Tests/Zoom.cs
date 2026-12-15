@@ -63,15 +63,17 @@ namespace WebX
             Size=new Size(1330,850);
             await chrome.EnsureCoreWebView2Async(env);
             var ui=chrome.CoreWebView2;
-            ui.SetVirtualHostNameToFolderMapping("zoom.test",Path.GetFullPath("UI"),CoreWebView2HostResourceAccessKind.DenyCors);
+            // The host only publishes browser state to the trusted interface URL.
+            ui.AddWebResourceRequestedFilter("*",CoreWebView2WebResourceContext.All,CoreWebView2WebResourceRequestSourceKinds.All);
+            ui.WebResourceRequested+=Serve;
             ui.WebMessageReceived+=(s,e)=>{
-                if(e.Source!="https://zoom.test/index.html")return;
+                if(e.Source!=Home)return;
                 var command=json.Deserialize<Command>(e.WebMessageAsJson);
                 if(command.cmd=="zoom" || command.cmd=="full")Later(()=>HandleCommand(command));
             };
             var loaded=new TaskCompletionSource<bool>();
             ui.NavigationCompleted+=(s,e)=>loaded.TrySetResult(e.IsSuccess);
-            ui.Navigate("https://zoom.test/index.html");
+            ui.Navigate(Home);
             if(!await loaded.Task)throw new Exception("Menu did not load");
             ready=true;
             var first=Add(null,false,true);

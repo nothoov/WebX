@@ -65,10 +65,12 @@ function changePreferences(changes){
     const next={...prefs,...changes};
     if(!save('preferences',next))return false;
     Object.assign(prefs,changes);
+    if(('toolbar' in changes||'hiddenTools' in changes)&&typeof syncToolbar==='function')syncToolbar();
     if('extensionUpdates' in changes)extensionUpdatePreference();
     chromePrefs();
     if('memory' in changes)send('memory',{index:prefs.memory});
-    if(pane==='custom'||pane==='tools'||pane==='memory'){
+    if('saveHistory' in changes&&typeof refreshReading==='function')refreshReading();
+    if(pane==='custom'||pane==='tools'||pane==='memory'||pane==='performance'){
         const buttons=[...$('content').querySelectorAll('button')];
         const slot=buttons.indexOf(document.activeElement);
         drawPane();
@@ -96,15 +98,21 @@ function drawTabs(){
     const next=JSON.stringify([state.active,state.sideTab,state.tabs]);
     if(next===lastTabs||drag!==null) return;
     lastTabs=next;
-    $('tabtotal').textContent=state.tabs.length;
-    $('tabfind').setAttribute('aria-label','Search tabs, '+state.tabs.length+' open');
-    $('tabs').innerHTML=state.tabs.map(t=>{
+    const groupSizes=new Map();
+    for(const t of state.tabs)if(t.group)groupSizes.set(t.group.id,(groupSizes.get(t.group.id)||0)+1);
+    $('tabs').innerHTML=state.tabs.map((t,i)=>{
+        const group=t.group;
+        const start=group&&group.id!==state.tabs[i-1]?.group?.id?
+            tabGroupButton(t,groupSizes.get(group.id)):'';
+        if(group?.collapsed && state.active!==t.id && state.sideTab!==t.id)return start;
         if(sections.has(t.id))t={...t,title:'Settings',icon:'mark.png'};
         const logo=t.sleeping?icon('Moon'):t.busy?'<i class="spin"></i>':t.icon?`<img src="${esc(t.icon)}" alt="">`:t.url?icon("Globe"):'<img src="mark.png" alt="">';
-        return `<div class="tab ${t.id===state.active?'active':''} ${t.sleeping?'asleep':''}" role="tab" tabindex="${t.id===state.active?0:-1}" aria-label="${esc(t.title)}" aria-selected="${t.id===state.active}" draggable="true" data-tab="${t.id}" title="${t.sleeping?'Sleeping · ':''}${esc(t.title)}">
+        const label=(t.pinned?'Pinned · ':'')+(t.sleeping?'Sleeping · ':'')+esc(t.title);
+        const hint=t.hidden||!t.url||sections.has(t.id)?` title="${label}"`:'';
+        return start+`<div class="tab ${t.id===state.active?'active':''} ${t.sleeping?'asleep':''} ${t.pinned?'pinned':''}${group?' grouped tint-'+group.color:''}" role="tab" tabindex="${t.id===state.active?0:-1}" aria-label="${label}" aria-selected="${t.id===state.active}" draggable="false" data-tab="${t.id}"${hint}>
             ${logo}${t.hidden?`<span class="private-icon">${icon('EyeOff')}</span>`:''}<b dir="auto">${esc(t.hidden&&!t.url&&!sections.has(t.id)?'Private tab':t.title)}</b>
             ${t.muted||t.audio?`<button data-cmd="mute" title="${t.muted?'Unmute':'Mute'}" aria-label="${t.muted?'Unmute':'Mute'} ${esc(t.title)}">${icon(t.muted?'VolumeX':'Volume2')}</button>`:''}
-            <button data-cmd="close" title="Close tab (Ctrl+W)" aria-label="Close tab ${esc(t.title)}">${icon('X')}</button>
+            ${t.pinned?'<span class="pin-mark">'+icon('Pin')+'</span>':'<button data-cmd="close" title="Close tab (Ctrl+W)" aria-label="Close tab '+esc(t.title)+'">'+icon('X')+'</button>'}
         </div>`;
     }).join('');
     if(state.sideTab)$('tabs').querySelector('[data-tab="'+state.sideTab+'"]')?.classList.add('paired');
@@ -128,8 +136,11 @@ function render(next){
         next.tabs.some((tab,i)=>tab.sleeping!==state.tabs[i].sleeping||tab.sleeping&&
             (tab.id!==state.tabs[i].id||tab.title!==state.tabs[i].title)));
     const tabCount=state.tabs.length;
-    const old=state.tabs.map(t=>t.url).join(' ');
+    const sessionChanged=state.tabs.length!==next.tabs.length||next.tabs.some((t,i)=>
+        t.url!==state.tabs[i].url||t.id!==state.tabs[i].id||t.pinned!==state.tabs[i].pinned);
     state=next;active=state.tabs.find(t=>t.id===state.active);
+    if(typeof syncWebApp==='function')syncWebApp(next);
+    if(typeof syncExtras==='function')syncExtras(next);
     if(next.extensionsReady)syncExtensionBar(changed);
     if(changed)checkBookmarkSync();
     if(changed){syncDownloads();refreshUpdates()}
@@ -150,7 +161,7 @@ function render(next){
     if(changed&&sections.has(active.id))show('settings');
     if (!editing || changed) $('url').value=displayAddress(currentAddress());
     if(initial && next.startup)restoreStart();
-    else if(!initial&&((changed&&active.url&&!active.hidden)||old!==state.tabs.map(t=>t.url).join(' ')))saveSession();
+    else if(!next.appSite&&!initial&&((changed&&active.url&&!active.hidden)||sessionChanged))saveSession();
     $('start').hidden=!!active.url;
     const audioButton=document.querySelector('#toolbar [data-pane=audio]');
     $('music').hidden=!state.musicTab&&!state.musicSite&&!state.tabs.some(t=>t.audio&&t.hidden===active.hidden);
@@ -189,6 +200,7 @@ function render(next){
     // laid out underneath for the first frame after leaving a fullscreen video.
     document.body.classList.toggle('full',state.full&&!active.url);
     drawTabs();mark();
+    if(typeof trackReading==='function')trackReading();
     $('login-key').hidden=pane==='settings'||!state.hasLogin;
     $('split-view').hidden=!state.sideTab;
     $('split-view').classList.toggle('paired',!!state.sideTab);
@@ -231,12 +243,12 @@ function go(text, newlink=false){
 }
 
 const panes = {
-    siteinfo:['SlidersHorizontal','Site permissions'],
+    siteinfo:['SlidersHorizontal','Site information'],
     hub:['LayoutGrid','WebX'],tools:['SlidersHorizontal','More tools'],tasks:['Monitor','Task manager'],filters:['ListFilter','Filter lists'],
     engines:['Search','Search engines and site search'],emoji:['Sparkles','Emoji'],share:['Share2','Save and share'],
     tabsearch:['Search','Search tabs'],audio:['AudioLines','Audio boost'],erase:['Eraser','Delete browsing data'],
     split:['Columns2','Split view'],library:['FolderOpen','Tab library'],addons:['Extension','Extensions'],
-    bookmarks:['Bookmark','Bookmarks'],history:['History','History'],settings:['Settings2','WebX settings'],
+    bookmarks:['Bookmark','Bookmarks'],reading:['BookOpen','Reading list'],history:['History','History'],settings:['Settings2','WebX settings'],
     memory:['Gauge','Memory saver'],custom:['Palette','Customize'],guard:['ShieldCheck','WebX Guard'],downloads:['Download','Downloads'],
     shortcut:['SquarePen','Shortcut'],more:['Ellipsis','WebX']
 };
@@ -262,6 +274,7 @@ function show(name,switching=false){
         $('protocol').setAttribute('aria-label',$('protocol').title);
         $('back').disabled=!state.back;$('forward').disabled=!state.forward;$('reload').disabled=!active.url;
     }
+    if(pane==='commands')$('content').onkeydown=null;
     pane=name;
     $('engines').hidden=true;
     $('panel').hidden=!name;
@@ -320,13 +333,15 @@ function drawPane(){
         ${shortcuts.length<10?item('Plus','Add shortcut','data-edit="-1"'):''}
         ${item('Settings','All settings','data-pane="settings"')}`;
         break;
+    case 'reading':drawReadingList(box);break;
     case 'bookmarks':
     case 'history':
         if(pane==='history'&&active.hidden){
             box.innerHTML=empty('EyeOff','Private browsing','WebX does not save private pages in history. Open a regular tab to view your browsing history.');
             break;
         }
-        box.innerHTML=`<input class="field" type="search" placeholder="Search ${pane}" aria-label="Search ${pane}" id="filter">
+        box.innerHTML=`${pane==='bookmarks'?collectionTabs()+'<div id="folder-tools"></div>':''}
+        <input class="field" type="search" placeholder="Search ${pane}" aria-label="Search ${pane}" id="filter">
         ${pane==='history'?item('FolderOpen','Tab groups and recently closed','data-pane="library"',icon('ChevronRight')):''}
         ${pane==='history'&&historyLog.length?'<button class="item" id="clear">'+icon("Eraser")+'Clear history</button>':''}
         <div id="results"></div>`;
@@ -340,6 +355,7 @@ function drawPane(){
         break;
     case 'downloads':drawDownloads(box);setupDownloadManager();break;
     case 'siteinfo':drawSiteInfo(box);break;
+    case 'commands':case 'capture':case 'translate':case 'toolbar':case 'studio':case 'performance':drawExtras(box);break;
     case 'shortcut':
         const [name,url]=shortcuts[edit]||['',''];
         shortcutOriginal=shortcuts[edit]?.slice()||null;
@@ -415,22 +431,25 @@ function drawResults(){
     if(!$('filter')||!$('results'))return;
     const isBook=pane==='bookmarks', rows=isBook?bookmarks:historyLog;
     const query=$('filter').value.trim().toLowerCase();
-    let date='',html='',count=0;
+    let date='',html=isBook?bookmarkFolders(query):'',count=0;
     for(const [i,row] of rows.entries()){
-        if(query&&!`${row.title} ${row.url}`.toLowerCase().includes(query)) continue;
+        if(isBook&&!query&&!sameFolder(row.folder,openFolder))continue;
+        const path=isBook&&query?folderLabel(row.folder):'';
+        if(query&&!`${row.title} ${row.url} ${path}`.toLowerCase().includes(query)) continue;
         if(count++===resultLimit){
             html+='<button class="item" id="more-results">Show more results</button>';
             break;
         }
         const day=isBook||!Number.isFinite(row.at)?'':historyDay.format(row.at);
         if(day!==date){html+=`<h3>${esc(day)}</h3>`;date=day}
-        html+=`<div class="record"><button class="item" data-visit="${i}" title="${esc(row.url)}">${icon(isBook?'Star':'Globe')}
-            <span class="ell" dir="auto">${esc(row.title||row.url)}<small dir="ltr">${esc(row.url)}</small></span></button>
+        html+=`<div class="record" ${isBook?'draggable="true"':''}><button class="item" data-visit="${i}" title="${esc(row.url)}">${icon(isBook?'Star':'Globe')}
+            <span class="ell" dir="auto">${esc(row.title||row.url)}<small dir="ltr">${esc(path||row.url)}</small></span></button>
             ${isBook?`<button class="btn" title="Edit bookmark" aria-label="Edit bookmark ${esc(row.title||row.url)}" data-rename="${i}">${icon('Pencil')}</button>`:''}
             <button class="btn" title="Remove" aria-label="Remove ${isBook?'bookmark':'visit'} ${esc(row.title||row.url)}" data-remove="${i}">${icon('X')}</button></div>`;
     }
     const hint=prefs.saveHistory?'Pages you visit in regular tabs will appear here.':'Turn on Save browsing history in Privacy and security to record new visits.';
-    $('results').innerHTML=html|| (query?empty('Search','No results','Try another search.'):isBook?empty('Star','No bookmarks yet','Click the star in the address bar to save a page.'):empty('History',prefs.saveHistory?'No recent pages':'History is off',hint));
+    $('results').innerHTML=html|| (query?empty('Search','No results','Try another search.'):isBook?(openFolder.length?empty('FolderOpen','Empty folder','Edit a bookmark to move it here, or drag one onto the folder.'):empty('Star','No bookmarks yet','Click the star in the address bar to save a page.')):empty('History',prefs.saveHistory?'No recent pages':'History is off',hint));
+    if(isBook)bindBookmarkFolders();
     if($('more-results'))$('more-results').onclick=()=>{
         const next=resultLimit;
         resultLimit+=100;
@@ -453,7 +472,7 @@ document.addEventListener('click',event=>{
     const d=el.dataset;
     if(d.cmd){
         if(pane==='settings' && d.cmd==='reload'){drawPane();return}
-        if(pane!=='settings'&&['music','tray','full','privateWindow','window','reopen','home','tools','downloads','copyUrl','save','print','find'].includes(d.cmd)) show('');
+        if(pane!=='settings'&&['music','tray','full','privateWindow','window','reopen','home','tools','downloads','copyUrl','save','print','find','reader'].includes(d.cmd)) show('');
         if(pane==='settings'&&d.cmd==='home')show('');
         const tab=el.closest('[data-tab]');
         send(d.cmd,tab?{id:+tab.dataset.tab}:{});
@@ -530,7 +549,7 @@ $('tabs').addEventListener('auxclick',e=>{
 $('tabs').addEventListener('wheel',e=>{if(!prefs.side) $('tabs').scrollLeft+=e.deltaY});
 $('tabs').addEventListener('keydown',e=>{
     if (!e.target.matches('.tab') || e.ctrlKey || e.altKey || e.shiftKey) return;
-    const list=[...$('tabs').children], current=list.indexOf(e.target);
+    const list=[...$('tabs').querySelectorAll('.tab')], current=list.indexOf(e.target);
     const keys=prefs.side?['ArrowUp','ArrowDown']:['ArrowLeft','ArrowRight'];
     if (e.key==='Delete') {send('close',{id:+e.target.dataset.tab});return}
     if (![...keys,'Home','End'].includes(e.key))return;
@@ -539,26 +558,7 @@ $('tabs').addEventListener('keydown',e=>{
         (current+(e.key===keys[0]?-1:1)+list.length)%list.length;
     list[index].focus();
 });
-$('tabs').addEventListener('dragstart',e=>{
-    const tab=e.target.closest('.tab');if(!tab) return;
-    drag=+tab.dataset.tab;
-    e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',String(drag));
-});
-$('tabs').addEventListener('dragover',e=>{
-    if(drag===null)return;
-    e.preventDefault();
-    const dst=e.target.closest('.tab');
-    for(const tab of $('tabs').children)tab.classList.toggle('over',tab===dst);
-});
-$('tabs').addEventListener('drop',e=>{
-    if(drag===null)return;
-    e.preventDefault();
-    const dst=e.target.closest('.tab');
-    if(dst)send('reorder',{id:drag,index:[...$('tabs').children].indexOf(dst)});
-});
-$('tabs').addEventListener('dragend',()=>{
-    drag=null;lastTabs='';drawTabs();
-});
+// Pointer capture handles cross-window dragging without giving the site drag data.
 window.chrome.webview.addEventListener('message',({data:m})=>{
     switch(m.kind){
         case 'state': render(m);break;
@@ -594,8 +594,9 @@ window.chrome.webview.addEventListener('message',({data:m})=>{
         case 'toast': toast(m.text);break;
         case 'visit':
             if(!prefs.saveHistory||m.url.length>8192)break;
+            const visits=Math.min(1000,(recentVisits.find(r=>r.url===m.url)?.visits||0)+1);
             recentVisits=recentVisits.filter(r=>r.url!==m.url);
-            recentVisits.unshift({title:m.title,url:m.url,at:Date.now()});
+            recentVisits.unshift({title:m.title,url:m.url,at:Date.now(),visits});
             recentVisits.length=Math.min(recentVisits.length,500);
             save('history',recentVisits);
             historyLog=combineVisits(recentVisits,importedVisits);

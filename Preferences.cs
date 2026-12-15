@@ -17,6 +17,7 @@ namespace WebX
             public bool light {get;set;}
             public bool strictDefault {get;set;}
             public bool noHistory {get;set;}
+            public bool webSuggestions {get;set;}
             public bool noVideoResume {get;set;}
             public bool noExtensionUpdates {get;set;}
             public bool miniOnMinimize {get;set;}
@@ -24,6 +25,9 @@ namespace WebX
             public bool keepPlayer {get;set;}
             public string language {get;set;}
             public string profile {get;set;}
+            public bool gameMode {get;set;}
+            public bool siteTheme {get;set;}
+            public bool diagnostics {get;set;}
             public int pageZoom {get;set;}
             public string folder {get;set;}
             public Preferences() { pageZoom=100; keepPlayer=true; }
@@ -72,7 +76,11 @@ namespace WebX
             next.pageZoom=Math.Max(50,Math.Min(200,next.pageZoom));
             bool zoomChange = next.pageZoom!=preferences.pageZoom;
             if (next.folder != preferences.folder) downloadFolder = null;
+            bool themeChanged = preferences.siteTheme != next.siteTheme;
+            bool gamingChanged = preferences.gameMode != next.gameMode;
             preferences=next;
+            if(gamingChanged) ConfigureMemory(mode);
+            if(themeChanged)foreach(var page in tabs)ReadPageColor(page);
             ConfigureVideoResume();
             defaults.ads=next.strictDefault?2:1;
             profileLabel=String.IsNullOrWhiteSpace(next.profile)?"":next.profile+"   ·   ";
@@ -88,7 +96,7 @@ namespace WebX
                 core.Profile.IsGeneralAutofillEnabled=preferences.autofill;
                 core.Profile.IsPasswordAutosaveEnabled=preferences.passwords;
             }
-            if (zoom && !t.Sleeping) t.View.ZoomFactor=preferences.pageZoom/100.0;
+            if (zoom && !t.Sleeping) ApplySiteZoom(t);
             string folder=FolderName();
             if(!String.IsNullOrEmpty(folder)&&core.Profile.DefaultDownloadFolderPath!=folder)
                 core.Profile.DefaultDownloadFolderPath=folder;
@@ -97,7 +105,11 @@ namespace WebX
         {
             // Avoid probing a network drive on every browser UI update.
             if (downloadFolder != null) return downloadFolder;
-            if (DefaultDownloads == null) DefaultDownloads = chrome.CoreWebView2.Profile.DefaultDownloadFolderPath;
+            if (DefaultDownloads == null) {
+                var host = InterfaceCore();
+                if (host == null) return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),"Downloads");
+                DefaultDownloads = host.Profile.DefaultDownloadFolderPath;
+            }
             downloadFolder = !String.IsNullOrEmpty(preferences.folder) && Directory.Exists(preferences.folder)
                 ? preferences.folder : DefaultDownloads;
             return downloadFolder;

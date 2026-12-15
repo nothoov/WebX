@@ -1,0 +1,33 @@
+.tool-disabled{display:none!important}
+body.tint-page .tab.active{background:color-mix(in srgb,var(--page-color) 21%,var(--selected))}
+body.tint-page .tab.active:after{background:color-mix(in srgb,var(--page-color) 66%,var(--accent))}
+#webx-problem{position:absolute;inset:0;display:grid;place-items:center;background:var(--box);padding:24px;overflow:auto}
+#webx-problem>div{width:min(100%,455px);line-height:1.55}
+#webx-problem img{width:42px}
+#webx-problem h1{margin:12px 0;font-size:24px;letter-spacing:-.5px}
+#webx-problem p{color:var(--mute);margin:8px 0 20px}
+#webx-problem b{font-weight:500;overflow-wrap:anywhere}
+#webx-problem button{width:auto;margin-right:6px;padding-inline:15px}
+#command-list{padding-top:9px}
+#command-list .item{overflow:hidden;text-overflow:ellipsis;overflow-wrap:anywhere;max-width:100%;text-align:left;min-height:36px;height:auto}
+#command-list .item small{flex-shrink:0}
+#command-list .item:focus{background:var(--selected);outline-offset:-2px}
+.ex-note,.ex-security{color:var(--mute);font-size:13px;line-height:1.5}
+#content .ex-target{display:grid;gap:8px}
+.ex-stats{padding:4px 2px}
+.ex-stats>div{display:flex;align-items:center;justify-content:space-between;padding:11px 5px;border-bottom:1px solid var(--line)}
+.ex-stats strong{font-weight:550;font-size:16px;font-variant-numeric:tabular-nums;color:var(--accent)}
+.ex-security{border-bottom:1px solid var(--line);padding-block:10px;margin-bottom:8px}
+.ex-security summary{cursor:pointer;color:var(--ink);font-weight:500}
+.ex-security code{display:block;overflow-wrap:anywhere;user-select:text;font-size:11.5px}
+.ex-security p{overflow-wrap:anywhere;user-select:text}
+.tool-order{margin-bottom:18px}
+.tool-row{cursor:grab;display:flex;align-items:center;gap:4px;min-height:45px;border-bottom:1px solid var(--line)}
+.tool-row.drag-target{border-bottom:2px solid var(--accent)}
+#content .tool-row label{display:flex;margin:0;color:var(--ink);flex:1;align-items:center;gap:9px;cursor:pointer}
+.tool-row label svg{height:16px;width:16px;color:var(--mute)}
+#content .tool-row input{margin-left:auto;width:16px;height:16px;accent-color:var(--accent)}
+.tool-row [data-move="-1"] svg{transform:rotate(180deg)}
+.tool-row button.btn{width:28px}
+#addons .ex-compat{font-size:12px;overflow-wrap:anywhere}
+@media(max-width:980px){#toolbar>[data-pane="commands"],#toolbar>[data-pane="studio"],#toolbar>[data-pane="capture"]{width:26px}}

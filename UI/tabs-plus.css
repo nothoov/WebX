@@ -1,0 +1,37 @@
+/* The same colors identify each group in the editor and in either strip. */
+.tint-0{--tint:#8ab5ff}.tint-1{--tint:#62d6bd}.tint-2{--tint:#c3a5ff}
+.tint-3{--tint:#efbe71}.tint-4{--tint:#f999aa}.tint-5{--tint:#b7c3d4}
+.light .tint-0{--tint:#2755bc}.light .tint-1{--tint:#007361}.light .tint-2{--tint:#703ab1}
+.light .tint-3{--tint:#995600}.light .tint-4{--tint:#a32f51}.light .tint-5{--tint:#425779}
+#tabs{touch-action:none}
+.group-toggle{
+    height:25px;gap:4px;max-width:145px;padding:0 8px 0 4px;flex:none;border-radius:6px;
+    color:var(--tint);background:color-mix(in srgb,var(--tint) 14%,transparent);font-size:12px
+}
+.group-toggle svg{width:14px;height:14px}
+.group-toggle .ell{font-weight:600}
+.group-toggle span{font-variant-numeric:tabular-nums;margin-left:4px}
+.group-toggle:hover:enabled{background:color-mix(in srgb,var(--tint) 23%,transparent)}
+.group-toggle.over{outline:2px solid var(--tint);outline-offset:-2px}
+.tab.lifting{opacity:.6}
+#tabs .tab.grouped{box-shadow:inset 0 -2px var(--tint)}
+#tabs .tab.grouped.active:after{background:var(--tint)}
+.side #tabs .tab.grouped{box-shadow:inset 2px 0 var(--tint)}
+.side .group-toggle{width:100%;max-width:100%;text-align:left}
+.side.collapsed .group-toggle{padding:0;gap:1px}
+.side.collapsed .group-toggle .ell{display:none}
+#live-editor{display:flex;flex-direction:column;gap:8px}
+#live-editor :is(label,legend,b){font-size:13px;font-weight:550;margin:4px 0 0}
+#live-editor select,#live-editor input.field{width:100%;flex:none;height:38px}
+#live-editor fieldset{border:none;display:flex;justify-content:space-between;padding:6px;margin:0}
+#live-editor fieldset label{display:grid;place-items:center;width:32px;height:32px;cursor:pointer}
+#live-editor input[type=radio]{
+    appearance:none;width:20px;height:20px;border-radius:50%;background:var(--tint);cursor:pointer
+}
+#live-editor input[type=radio]:checked{outline:2px solid var(--tint);outline-offset:3px}
+#live-editor input[type=radio]:focus-visible{outline:2px dashed var(--ink);outline-offset:4px}
+#live-editor #group-pages{margin-top:7px}
+#live-editor .group-choices label{padding:5px 3px}
+#live-clear{margin-top:4px;min-height:34px;color:var(--mute)}
+#live-editor .library-actions{margin:0}
+#live-editor p{margin:0;font-size:13px}

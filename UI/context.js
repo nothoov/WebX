@@ -25,6 +25,8 @@ document.addEventListener('contextmenu',e=>{
     e.preventDefault();
     const field=e.target.closest('input:not([type=range]):not([type=checkbox]),textarea');
     const tab=e.target.closest('[data-tab]');
+    const arrow=e.target.closest('#back,#forward');
+    if(arrow&&(arrow.disabled||pane==='settings'||document.body.classList.contains('downloads-wide')))return;
     if(!field&&!tab&&!e.target.closest('#start,#toolbar,#titlebar,#rail'))return;
     const input=field||(!tab&&e.target.closest('#address')?$('url'):null);
     const data={x:Math.round(e.clientX*devicePixelRatio),y:Math.round(e.clientY*devicePixelRatio),light:prefs.light,showFull:!!prefs.fullurl};
@@ -33,7 +35,8 @@ document.addEventListener('contextmenu',e=>{
         const start=input.selectionStart??0,end=input.selectionEnd??start;
         editingTarget={input,start,end};
         Object.assign(data,{field:input.id||'text',selection:input.value.slice(start,end),value:input.value,undo:document.queryCommandEnabled('undo')});
-    }else if(tab){data.field='tab';data.id=+tab.dataset.tab}
+    }else if(arrow){data.field=arrow.id;data.id=active.id}
+    else if(tab){data.field='tab';data.id=+tab.dataset.tab}
     else data.field='start';
     pendingContext=++contextSequence;
     send('context',{...data,index:pendingContext});
@@ -79,7 +82,9 @@ function restoreNormalStart(live){
         if(!Array.isArray(stored))return;
         const previous=stored.filter(x=>typeof x==='string'&&x.length<8192&&/^https?:\/\//.test(x)).slice(0,24);
         const index=read('sessionIndex',0);
-        if(previous.length) send('restore',{links:previous,index:Number.isInteger(index)&&index>=0&&index<previous.length?index:0});
+        const pins=read('sessionPins',0);
+        const pinned=Number.isInteger(pins)&&pins>0&&pins<=previous.length?{pinnedCount:pins}:{};
+        if(previous.length)send('restore',{links:previous,index:Number.isInteger(index)&&index>=0&&index<previous.length?index:0,...pinned});
     }
 }
 let lastRegularId=0;
@@ -99,14 +104,22 @@ function saveSession(){
         if(selected<0)selected=0;
         lastRegularId=regular[selected]?.id||0;
     }
-    const offset=Math.max(0,selected-23);
-    if(save('session',regular.slice(offset,offset+24).map(t=>t.url)))
-        save('sessionIndex',Math.max(0,selected-offset));
+    // Reserve a slot for the selected page even beyond the 24-page limit.
+    const keep=Math.min(23,regular.filter(t=>t.pinned).length);
+    const offset=Math.max(keep,selected-23+keep);
+    const pages=regular.slice(0,keep).concat(regular.slice(offset,offset+24-keep));
+    if(save('session',pages.map(t=>t.url))){
+        save('sessionIndex',Math.max(0,pages.indexOf(regular[selected])));
+        const count=pages.filter(t=>t.pinned).length;
+        if(count)save('sessionPins',count);
+        else localStorage.removeItem('sessionPins');
+    }
 }
 function clearSession(){
     lastRegularId=0;
     localStorage.removeItem('session');
     localStorage.removeItem('sessionIndex');
+    localStorage.removeItem('sessionPins');
 }
 // A late title change must never recreate a cleared visit or reorder history.
 window.chrome.webview.addEventListener('message',({data:m})=>{

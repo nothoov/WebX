@@ -64,10 +64,12 @@ function drawSettings(box) {
             + row('Tab layout','Choose where tabs appear.',group('side','Tab layout',[
                 [false,'Horizontal',icon('PanelTop')],[true,'Vertical',icon('PanelLeft')]
             ]),'top left sidebar')
+            + row('Toolbar','Choose which buttons appear and arrange their order.',button('toolbar','Customize','ChevronRight'),'tools icons')
+            + togglePref('siteTheme','Use page accent colors','Tint the active tab using the website’s theme color.','appearance tab')
             + togglePref('compact','Compact toolbar','Reduce the height of the tab strip and address bar. Larger controls take priority.','density')
             + togglePref('bookmarkBar','Show bookmarks bar','Keep favorite pages under the address bar. Toggle with Ctrl+Shift+B.','favorites shortcuts')
             + togglePref('fullurl','Always show full URLs','Keep https:// visible in the address bar.','address links'),
-        home: profileMarkup() + row('When WebX opens','',`
+        home: (typeof profileSwitcherMarkup==='function'?profileSwitcherMarkup():'') + profileMarkup() + row('When WebX opens','',`
             <div class="wx-startup">
                 <select id="wx-start" aria-label="When WebX opens">
                     <option value="new">Open a new tab</option>
@@ -91,6 +93,7 @@ function drawSettings(box) {
         defaults: defaultBrowserMarkup(),
         search: row('Default search engine','Used in the address bar and on new tabs.',
             `<select data-pref="engine" aria-label="Default search engine">${providers.map(p=>`<option>${esc(p)}</option>`).join('')}</select>`)
+            + togglePref('webSuggestions','Live search suggestions','Send search text typed in the address bar to DuckDuckGo. Off in private tabs.','autocomplete suggestions')
             + row('Site search','Manage shortcuts for searching individual websites.',button('engines','Manage','ChevronRight'),'keywords'),
         guard: row('Site controls','Use the shield in the address bar to manage blocking for each site.',
                 icon('ShieldCheck'),'ads trackers protection')
@@ -106,6 +109,9 @@ function drawSettings(box) {
             '<span id="wx-gpu-restart" role="status" hidden><br><strong>Close all WebX windows and reopen WebX to apply this change.</strong></span>',
             '<button class="switch" id="wx-gpu" role="switch" aria-label="Use hardware acceleration when available"></button>',
             'GPU video playback 4K performance graphics display rendering')
+            + togglePref('gameMode','Gaming mode','Sleep idle tabs sooner when WebX is in the background. Audio and downloads stay active.','gaming performance')
+            + togglePref('diagnostics','Save local crash reports','Keep recent failure types and times on this PC. No page addresses or automatic uploads.','diagnostics')
+            + row('Performance and diagnostics','Check resources and export a local report.',button('performance','Open','ChevronRight'),'cpu gpu memory')
             + togglePref('miniOnMinimize','Show the music player when minimized','When a regular tab is playing audio, keep its controls on screen. Open the player anytime with Ctrl+Shift+M.','media sound audio mini player songs')
             + togglePref('keepPlayer','Keep the mini player open when closing WebX','Close the window to keep the music tab awake and put other tabs to sleep, even with Memory saver off. Tabs loading or downloading wait until they finish. Private tabs and sites set to clear data on close prevent background playback.','background music close x tray audio sleep RAM')
             + togglePref('minimizeToTray','Minimize WebX to the system tray','Hide this window from the taskbar when minimized. Right-click the tray icon and select Show WebX to restore the browser.','background taskbar music notification area')
@@ -120,9 +126,9 @@ function drawSettings(box) {
         files: extendedMarkup('files'),
         access: extendedMarkup('access'),
         reset: extendedMarkup('reset'),
-        about: row('WebX','Version 0.2.13 · Windows x64','<img class="wx-logo" src="mark.png" alt="">','version')
+        about: row('WebX','Version 0.3 · Windows x64','<img class="wx-logo" src="mark.png" alt="">','version')
             + updateMarkup()
-            + togglePref('autoUpdates','Check for updates automatically','Check nothoov/WebX on GitHub once a day while WebX is open. You decide when to install.','browser upgrades')
+            + togglePref('autoUpdates','Check for updates automatically','Check nothoov/WebX on GitHub once a day while WebX is open.','browser upgrades')
             + row('Discord support','Get help and share feedback with the WebX community.',
             `<button class="wx-action" id="wx-help" title="https://discord.gg/89YeTh3zgB">${discordMark}Join Discord${icon('ArrowUpRight')}</button>`,'support community help discord')
     };
@@ -297,7 +303,7 @@ function drawSettings(box) {
     $('wx-gpu').onclick = ()=>send('acceleration',{index:state.hardwareAcceleration === false ? 1 : 0});
     $('wx-help').onclick = ()=>go('https://discord.gg/89YeTh3zgB',true);
     bindUpdates();
-    for (const key of ['engines','erase','tasks']) $('wx-'+key).onclick = ()=>show(key);
+    for (const key of ['engines','erase','tasks','toolbar','performance']) $('wx-'+key).onclick = ()=>show(key);
     $('wx-close').onclick = closeSettings;
     bindProfile();
     bindExtendedSettings();

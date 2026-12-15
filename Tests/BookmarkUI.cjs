@@ -132,3 +132,11 @@ p.env.active.hidden=false;
 p.env.checkBookmarkSync();
 assert.equal(p.sent.at(-1).field,'status');
 console.log('Passed bookmark sync, concurrent edits, filtering, timers and private tab checks.');
+
+const grouped=fixture([{...a,folder:['Clips','Favorites']}]);
+grouped.reply(null,folder);
+grouped.tick(0);
+assert.deepEqual(grouped.sent.at(-1).items,[a]);
+grouped.reply([renamed]);
+assert.deepEqual(grouped.rows(),[{...renamed,folder:['Clips','Favorites']}]);
+console.log('Passed local folder privacy and synced bookmark rename.');

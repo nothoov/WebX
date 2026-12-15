@@ -1,8 +1,8 @@
 
 'use strict';
 const initialPrefs={wall:'dusk',memory:0,side:false,light:false,clock:true,quick:true,engine:'Google',startup:'new',fullurl:false,
-    strictDefault:false,saveHistory:true,videoResume:true,language:'',autofill:false,passwords:false,ask:false,folder:'',pageZoom:100,
-    miniOnMinimize:false,minimizeToTray:false,keepPlayer:true,
+    strictDefault:false,siteTheme:false,gameMode:false,diagnostics:false,toolbar:[],hiddenTools:['capture','commands','studio'],saveHistory:true,videoResume:true,language:'',autofill:false,passwords:false,ask:false,folder:'',pageZoom:100,
+    webSuggestions:false,miniOnMinimize:false,minimizeToTray:false,keepPlayer:true,
     large:false,compact:false,collapsed:false,motion:false,blank:false,autoUpdates:true,extensionUpdates:true,bookmarkBar:false,profileName:'',profileIcon:'🌎'};
 const settingPaths={home:'',look:'appearance',defaults:'defaultbrowser',guard:'guard',privacy:'privacy',search:'search',extensions:'extensions',
     permissions:'permissions',autofill:'autofill',language:'languages',files:'downloads',access:'accessibility',system:'system',reset:'reset',about:'help'};
@@ -79,8 +79,8 @@ function updatePreferences(){
     $('brand').title=prefs.profileName?`${prefs.profileIcon} ${prefs.profileName} · WebX menu`:'WebX menu';
     const {autofill,passwords,ask,strictDefault,language,pageZoom,folder}=prefs;
     send('prefs',{prefs:{autofill,passwords,ask,strictDefault,light:!!prefs.light,language,pageZoom:+pageZoom,folder,
-        noHistory:!prefs.saveHistory,noVideoResume:!prefs.videoResume,noExtensionUpdates:!prefs.extensionUpdates,
-        miniOnMinimize:!!prefs.miniOnMinimize,minimizeToTray:!!prefs.minimizeToTray,
+        gameMode:!!prefs.gameMode,siteTheme:!!prefs.siteTheme,diagnostics:!!prefs.diagnostics,noHistory:!prefs.saveHistory,noVideoResume:!prefs.videoResume,noExtensionUpdates:!prefs.extensionUpdates,
+        webSuggestions:prefs.webSuggestions===true,miniOnMinimize:!!prefs.miniOnMinimize,minimizeToTray:!!prefs.minimizeToTray,
         keepPlayer:prefs.keepPlayer!==false,
         profile:prefs.profileName?`${prefs.profileIcon} ${prefs.profileName}`:''}});
 }
@@ -170,7 +170,7 @@ function renderExtensions({items,status,action}){
     $('addon-status').textContent=status||'';
     $('addons').innerHTML=items.length?items.map(e=>`<div class="addon" data-eid="${esc(e.id)}">
         ${extensionIcon(e)}
-        <div class="wx-label"><strong dir="auto">${esc(e.name)}</strong><p>${[e.enabled?'Enabled':'Disabled',e.store?'Chrome Web Store':'',e.version].filter(Boolean).map(esc).join(' · ')}</p></div>
+        <div class="wx-label"><strong dir="auto">${esc(e.name)}</strong><p>${[e.enabled?'Enabled':'Disabled',e.store?'Chrome Web Store':'',e.version].filter(Boolean).map(esc).join(' · ')}</p><p class="ex-compat">${esc(e.compatibility||'Compatibility details available after reinstalling.')}</p></div>
         ${e.enabled&&e.reviewVersion?`<button class="wx-action wx-primary" data-review="${esc(e.id)}">Review ${esc(e.reviewVersion)}</button>`:''}
         ${e.enabled?pinControl(e):''}
         ${e.enabled&&e.popup?'<button class="wx-action" data-ext="popup">Open</button>':''}

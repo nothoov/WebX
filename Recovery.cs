@@ -158,7 +158,10 @@ namespace WebX
         void EndRecovery()
         {
             if(recoveryTimer!=null)recoveryTimer.Dispose();
-            if(ownRecovery!=null){ownRecovery.Delete();ownRecovery.Dispose();}
+            if(ownRecovery!=null){
+                if (!restoringInterface) ownRecovery.Delete();
+                ownRecovery.Dispose();
+            }
             // Closing a new window before deciding should leave the offer intact.
             CloseOffer(false);
         }

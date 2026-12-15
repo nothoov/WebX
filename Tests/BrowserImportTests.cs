@@ -49,12 +49,12 @@ namespace WebX
             var history=Path.Combine(folder,"History");
             var json=new JavaScriptSerializer { MaxJsonLength=8000000 };
             var first=Link("https://example.test/one","First");
-            var nested=new { type="folder", children=new[] {
+            var nested=new { type="folder", name="Daily news", children=new[] {
                 first, Link("javascript:void(0)"), Link("file:///C:/test"), Link("https://user@host.test/"),
                 Link("https://example.test/two","Two\npages")
             }};
             var roots=new {
-                bookmark_bar=new { children=new object[] { first,nested } },
+                bookmark_bar=new { name="Toolbar", children=new object[] { first,nested } },
                 other=new { children=new[] { Link("http://other.test/") } },
                 synced=new { children=new[] { Link("https://mobile.test/") } }
             };
@@ -80,6 +80,7 @@ namespace WebX
             Check(result.error=="" && !result.truncated,"Combined import failed: "+result.error);
             Check(result.bookmarks.Count==4 && result.bookmarks[1].title=="Two pages" &&
                 result.bookmarks[2].title=="other.test","Nested bookmarks, filtering or titles");
+            Check(result.bookmarks[1].folder.SequenceEqual(new[]{"Toolbar","Daily news"}),"Nested bookmark path");
             Check(result.history.Count==2 && result.history[0].title=="Zürich" &&
                 result.history[1].title=="Newer" && result.history[1].at==1700000000456L,"History order, filter or timestamp");
             Check(json.Serialize(result).Contains("\"at\":1700000000456"),"Shell history format");

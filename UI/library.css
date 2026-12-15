@@ -6,6 +6,11 @@ body.large :is(#library,#tasks){font-size:15px}
 #new-group,.library-actions button{min-height:36px;padding:7px 12px;gap:7px;font-weight:550}
 #new-group{flex:1;color:var(--accent);background:var(--wash)}
 #new-group:hover{background:color-mix(in srgb,var(--accent) 21%,var(--panel-bg))}
+#new-workspace{width:100%;padding:8px 12px;gap:8px;border:1px solid var(--line);font-weight:550}
+#new-workspace svg{color:var(--accent)}
+#workspaces .library-open{padding-inline:4px}
+#workspaces .library-row .btn{width:27px}
+#workspaces .library-row .btn svg{width:15px;height:15px}
 #library-message:empty{display:none}
 #library-message{overflow-wrap:anywhere}
 #library-list h3{color:var(--ink);font:inherit;font-weight:600;margin:15px 7px 5px}

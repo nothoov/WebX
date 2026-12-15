@@ -16,6 +16,10 @@
 <link rel="stylesheet" href="recovery.css">
 <link rel="stylesheet" href="updates.css">
 <link rel="stylesheet" href="navigation.css">
+<link rel="stylesheet" href="profiles.css">
+<link rel="stylesheet" href="collections.css">
+<link rel="stylesheet" href="tabs-plus.css">
+<link rel="stylesheet" href="extras.css">
 <script defer src="icons.js"></script>
 <script defer src="brands.js"></script>
 <script defer src="sites.js"></script>
@@ -32,7 +36,11 @@
 <script defer src="downloads.js"></script>
 <script defer src="grabber.js"></script>
 <script defer src="updates.js"></script>
+<script defer src="profiles.js"></script>
+<script defer src="collections.js"></script>
 <script defer src="shell.js"></script>
+<script defer src="tabs-plus.js"></script>
+<script defer src="extras.js"></script>
 <script defer src="recovery.js"></script>
 <script defer src="addressbar.js"></script>
 <script defer src="search.js"></script>
@@ -45,7 +53,6 @@
     <div id="row"><div id="tabs" role="tablist"></div><button class="btn add" data-cmd="new" title="New tab (Ctrl+T)" data-icon="Plus"></button></div>
     <div id="drag"><div id="toast" role="status" aria-live="polite" hidden></div></div>
     <div id="private" hidden title="Private browsing"><span data-icon="EyeOff"></span><span>Private</span></div>
-    <button id="tabfind" data-pane="tabsearch" title="Search tabs (Ctrl+Shift+A)" aria-label="Search tabs"><span data-icon="Search"></span><b id="tabtotal">1</b></button>
     <div id="windows">
       <button data-cmd="min" title="Minimize" data-icon="Minus"></button>
       <button id="maximize" data-cmd="max" title="Maximize" data-icon="Square"></button>
@@ -53,8 +60,8 @@
     </div>
   </div>
   <div id="toolbar">
-    <button class="btn" id="back" data-cmd="back" title="Back (Alt+Left)" data-icon="ArrowLeft"></button>
-    <button class="btn" id="forward" data-cmd="forward" title="Forward (Alt+Right)" data-icon="ArrowRight"></button>
+    <button class="btn" id="back" data-cmd="back" title="Back (Alt+Left) · Right-click for tab history" data-icon="ArrowLeft"></button>
+    <button class="btn" id="forward" data-cmd="forward" title="Forward (Alt+Right) · Right-click for tab history" data-icon="ArrowRight"></button>
     <button class="btn" id="reload" data-cmd="reload" title="Reload (Ctrl+R)" data-icon="RotateCw"></button>
     <button class="btn" id="house" data-cmd="home" title="Home (Alt+Home)" data-icon="House"></button>
     <div id="address">

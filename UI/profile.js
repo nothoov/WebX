@@ -21,7 +21,7 @@ function profileMarkup() {
     </div>
     <div class="wx-row" data-match="sync bookmarks across devices computers shared folder onedrive dropbox">
         <div class="wx-label"><strong>Bookmark sync</strong>
-            <p>Choose the same private folder on each PC. A service like OneDrive keeps the folder in sync.</p>
+            <p>Choose the same private folder on each PC through a service like OneDrive. Bookmark titles and links sync. Folder organization stays on this PC.</p>
             <p id="sync-status" role="status"></p></div>
         <div class="wx-url">
             <button class="wx-action" id="sync-connect" disabled>Choose folder</button>
@@ -40,7 +40,7 @@ function profileMarkup() {
                 <select id="wx-source-list"></select>
                 <label class="checkrow"><input type="checkbox" id="wx-history">Browsing history</label>
                 <label class="checkrow"><input type="checkbox" id="wx-bookmarks">Bookmarks</label>
-                <p>WebX skips duplicates and leaves the original profile unchanged. Bookmarks are imported without folders.</p>
+                <p>WebX keeps bookmark folders, skips duplicate links and leaves the original profile unchanged.</p>
                 <div class="wx-url"><button class="wx-action wx-primary" type="submit" id="wx-transfer-start">Import selected</button></div>
             </form>
             <p>Import passwords separately from a CSV. Sign in again to start a new session.</p>
@@ -100,6 +100,12 @@ function profilePreferences(input) {
     return out;
 }
 
+function cleanFolder(path){
+    if(!Array.isArray(path))return [];
+    return path.slice(0,24).filter(name=>typeof name==='string')
+        .map(name=>name.replace(/[\p{Cc}\p{Cf}]/gu,' ').trim().slice(0,96).toWellFormed()).filter(Boolean);
+}
+
 function profileLinks(rows, existing = []) {
     const seen = new Set(existing.map(b => profileUrl(b.url)));
     const links = [];
@@ -109,7 +115,8 @@ function profileLinks(rows, existing = []) {
         seen.add(url);
         const title = typeof row.title === 'string' ?
             row.title.replace(/[\p{Cc}\p{Cf}]/gu,' ').trim().slice(0,240) : '';
-        links.push({title:title || new URL(url).hostname,url});
+        const folder=cleanFolder(row.folder);
+        links.push({title:title || new URL(url).hostname,url,...(folder.length?{folder}:{})});
     }
     return links;
 }
@@ -124,8 +131,20 @@ function readProfileFile(text, jsonFile) {
     // Parse the HTML in an inert template. Never attach its elements or use its base URL.
     const template = document.createElement('template');
     template.innerHTML = text;
-    const rows = Array.from(template.content.querySelectorAll('a[href]'), a =>
-        ({title:a.textContent, url:a.getAttribute('href').trim()}));
+    const paths=new WeakMap();
+    const rows = Array.from(template.content.querySelectorAll('a[href]'), a => {
+        const list=a.closest('dl');
+        if(list&&!paths.has(list)){
+            const names=[];
+            // Netscape bookmark exports put the folder heading just before its child list.
+            for(let node=list;node&&names.length<24;node=node.parentElement?.closest('dl')){
+                const heading=node.previousElementSibling;
+                if(heading?.matches('h3'))names.unshift(heading.textContent);
+            }
+            paths.set(list,names);
+        }
+        return {title:a.textContent, url:a.getAttribute('href').trim(),folder:paths.get(list)};
+    });
     return {links:profileLinks(rows,bookmarks), settings:{}};
 }
 

@@ -1,0 +1,14 @@
+#wx-settings .wx-saved-list {width:100%;display:grid;gap:6px;max-height:225px;overflow:auto}
+#wx-settings .wx-saved-list:empty {display:none}
+#wx-settings .wx-saved-list>div {display:flex;align-items:center;gap:8px;padding:6px 3px}
+#wx-settings .wx-saved-list>div+div {border-top:1px solid var(--border)}
+#wx-settings .wx-saved-list .ell {font-size:14px;line-height:1.5;color:var(--ink)}
+#wx-settings .wx-saved-list span {font-size:13px;color:var(--blue);padding:5px 10px}
+#wx-settings .wx-saved-list .wx-action {padding:4px 12px;min-height:31px;flex:none}
+#wx-settings #wx-person {width:100%;flex-wrap:wrap;row-gap:8px}
+#wx-settings #wx-person input {flex:1 1 140px;min-width:0}
+#wx-app-bar {display:none}
+body.wx-app #wx-app-bar {display:flex;align-items:center;gap:4px;min-width:0}
+body.wx-app #wx-app-bar b {color:var(--ink);font-size:13px;font-weight:550;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-inline:6px}
+body.wx-app #row, body.wx-app #saved-bar, body.wx-app #toolbar, body.wx-app #rail {display:none}
+body.wx-app #brand {flex:none}
