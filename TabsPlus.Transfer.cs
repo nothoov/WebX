@@ -26,6 +26,8 @@ namespace WebX
 
         void SetupTabTools()
         {
+            previewTimer.Tick+=(s,e)=>{previewTimer.Stop(); CaptureTabPreview(active);};
+            Disposed+=(s,e)=>previewTimer.Dispose();
             Deactivate+=(s,e)=>HideTabCard();
             Resize+=(s,e)=>HideTabCard();
             LocationChanged+=(s,e)=>HideTabCard();

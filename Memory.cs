@@ -108,6 +108,7 @@ namespace WebX
                     return false;
                 }
                 t.Sleeping = accepted && t.Core.IsSuspended;
+                if (t.Sleeping) ClearTabPreview(t);
                 if (!t.Sleeping) DelaySleepRetry(t,forPlayer);
                 dirty = true;
                 return t.Sleeping;

@@ -51,6 +51,8 @@ namespace WebX
             public bool Private, Busy, Ready, Audio, Muted, Pinned;
             public DateTime LastAudio;
             public bool Sleeping, Waiting, Deferred, PlayerSleep;
+            public bool PreviewPending;
+            public byte[] PreviewJpeg;
             public DateTime RetrySleepAt;
             public int Downloading;
             public string PlayerFilter;
@@ -502,6 +504,7 @@ namespace WebX
         void SelectTab(Tab t)
         {
             if (t == null || !tabs.Contains(t)) return;
+            HideTabCard();
             if(active!=t)CancelLinkChecks();
             DismissContext();
             HideSuggestions();
@@ -531,6 +534,7 @@ namespace WebX
                 t.View.BringToFront(); t.View.Visible = !catalog && !manager && t.ErrorText==null;
                 if (t.Ready) t.View.Focus();
                 if (switching && t.Ready) CheckSavedLogin(t);
+                if (switching) QueueTabPreview(t);
             }
             else chrome.Focus();
             Render();
@@ -555,6 +559,7 @@ namespace WebX
         }
         void DropView(Tab t)
         {
+            ClearTabPreview(t);
             if(t==musicTab)CloseMusic();
             if (t.Core != null) Forget(t);
             var view = t.View; t.View = null; t.Ready = t.Sleeping = t.Waiting = t.PlayerSleep = false; t.Downloading = 0;

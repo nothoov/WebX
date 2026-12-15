@@ -199,6 +199,7 @@ namespace WebX
                     changedAt = DateTime.UtcNow;
                     t.Hits = 0; t.Domains.Clear(); t.Icon = "";
                 }
+                ClearTabPreview(t);
                 t.Navigation = e.NavigationId;
                 t.ErrorText = t.Accent = null;
                 t.PageCrashed = false;
@@ -212,8 +213,11 @@ namespace WebX
                 if (t.View != view) return;
                 if (e.IsNewDocument) loadedRoute=pendingTitle=null;
                 var source=core.Source;
+                bool changed=t.Url!=source;
+                if(changed)ClearTabPreview(t);
                 if (!Address.IsWeb(source)) return;
                 t.Url = source; dirty = true;
+                if(changed && !t.Busy)QueueTabPreview(t);
                 // pushState, replaceState and same-document Back/Forward don't
                 // complete a new navigation. Track only path or query changes
                 // within an already loaded regular page, ignoring anchor jumps.
@@ -256,6 +260,7 @@ namespace WebX
                     ApplyPageFilter(t,view,e.NavigationId);
                 }
                 if (!e.IsSuccess || t.Private) return;
+                QueueTabPreview(t);
                 CheckSavedLogin(t);
                 loadedRoute=HistoryRoute(source);
                 pendingTitle=null;
@@ -356,6 +361,7 @@ namespace WebX
                         if (WindowEnding || t.View!=view) return;
                         t.Busy=false;
                         t.PageCrashed=true;
+                        ClearTabPreview(t);
                         t.ErrorText="This tab stopped responding and its page closed.";
                         RecordFailure("page renderer", t.Private);
                         if(full && active==t)SetFullscreen(false,true);

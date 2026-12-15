@@ -145,6 +145,7 @@ namespace WebX
             }
             foreach (var tab in tabs)
             {
+                ClearTabPreview(tab);
                 var view = tab.View;
                 tab.View = null;
                 tab.Ready = tab.Audio = tab.Busy = tab.Waiting = tab.Sleeping = tab.PlayerSleep = false;

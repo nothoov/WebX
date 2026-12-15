@@ -126,7 +126,7 @@ function drawSettings(box) {
         files: extendedMarkup('files'),
         access: extendedMarkup('access'),
         reset: extendedMarkup('reset'),
-        about: row('WebX','Version 0.3 · Windows x64','<img class="wx-logo" src="mark.png" alt="">','version')
+        about: row('WebX','Version 0.3.1 · Windows x64','<img class="wx-logo" src="mark.png" alt="">','version')
             + updateMarkup()
             + togglePref('autoUpdates','Check for updates automatically','Check nothoov/WebX on GitHub once a day while WebX is open.','browser upgrades')
             + row('Discord support','Get help and share feedback with the WebX community.',

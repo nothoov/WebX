@@ -18,11 +18,11 @@
 
 ## Get started
 
-Choose a **WebX 0.3** download for Windows x64.
+Choose a **WebX 0.3.1** download for Windows x64.
 
-- [Run Setup](https://github.com/nothoov/WebX/releases/download/v0.3/WebX-v0.3-Setup-x64.exe) to install WebX for your Windows account. You can remove it from Windows Settings.
-- [Download the portable ZIP](https://github.com/nothoov/WebX/releases/download/v0.3/WebX-v0.3-Windows-x64.zip) to run WebX without installing it. Extract the entire ZIP and keep the `Licenses` folder with `WebX.exe`. Profile data still lives in your Windows account.
-- [Download the source](https://github.com/nothoov/WebX/releases/download/v0.3/WebX-v0.3-Source.zip) to build it yourself.
+- [Run Setup](https://github.com/nothoov/WebX/releases/download/v0.3.1/WebX-v0.3.1-Setup-x64.exe) to install WebX for your Windows account. You can remove it from Windows Settings.
+- [Download the portable ZIP](https://github.com/nothoov/WebX/releases/download/v0.3.1/WebX-v0.3.1-Windows-x64.zip) to run WebX without installing it. Extract the entire ZIP and keep the `Licenses` folder with `WebX.exe`. Profile data still lives in your Windows account.
+- [Download the source](https://github.com/nothoov/WebX/releases/download/v0.3.1/WebX-v0.3.1-Source.zip) to build it yourself.
 
 Open WebX and use the four squares in the toolbar to open the menu. Enter `webx://settings` in the address bar to customize the browser.
 
@@ -137,6 +137,10 @@ WebX saves batch downloads under unique names. Certain executable and shortcut f
 - **Crash recovery** offers to restore regular pages after an unexpected exit. When history is enabled, WebX protects the recovery list with your Windows account and tracks up to 24 page addresses per window. A restore opens up to 24 pages, with background pages loading when selected. A normal exit removes that window’s recovery list. Unsaved forms and playback positions are outside the recovery list.
 - **Site permissions** opens from the icon beside a website address. Manage access to the camera, microphone, location, notifications and other features. Allowing access requires confirmation. Review stored decisions at `webx://settings/permissions`. Ask or Default restores the runtime’s policy, which can be silent for some permissions.
 - **Browser updates** are under **Settings → About WebX**. By default, regular windows check the public [nothoov/WebX releases](https://github.com/nothoov/WebX/releases) on GitHub once per day while running. You can turn checks off. Choose **Install** for a manual update. To prepare updates automatically, enable **Install updates on exit**. Once an update is ready, close your other WebX windows first and exit the window that prepared it last. WebX attempts to restore the previous executable if replacement fails. It checks the Windows ZIP against the release’s SHA-256 digest and verifies the packaged version. These builds are unsigned. Reopen WebX to use the update. The previous executable is kept under `%LOCALAPPDATA%\WebX\Previous versions` or beside the app when it is on a different drive.
+
+## Fixed in WebX 0.3.1
+
+Hovering over a background tab could leave its page stuck at thumbnail size when you switched back. WebX now shrinks a copy of the visible page for previews. Sleeping tabs and pages you haven’t opened yet show a text card. Private tabs skip previews.
 
 ## New in WebX 0.3
 
@@ -270,6 +274,7 @@ For additional tests on Windows, run these commands after the build. They reuse 
 .\Tests\NativeDownloads.ps1 -BrowserTools
 .\Installer\Build.ps1 -Test
 .\Tests\TabActions.ps1
+.\Tests\TabPreview.ps1
 .\Tests\NativeDownloads.ps1 -NavigationHistory
 .\Tests\NativeDownloads.ps1 -Reader
 node Tests/BookmarkUI.cjs

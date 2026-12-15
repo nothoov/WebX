@@ -1,17 +1,17 @@
 param(
     [string]$AppDir = "$PSScriptRoot\..\dist",
-    [string]$OutFile = "$PSScriptRoot\..\WebX-v0.3-Setup-x64.exe",
+    [string]$OutFile = "$PSScriptRoot\..\WebX-v0.3.1-Setup-x64.exe",
     [switch]$Test
 )
 $ErrorActionPreference = 'Stop'
 $source = (Get-Item -LiteralPath "$PSScriptRoot\..").FullName
 $browser = (Get-Item -LiteralPath "$AppDir\WebX.exe").FullName
 $setup = [IO.Path]::GetFullPath($OutFile)
-if ((Get-Item -LiteralPath $browser).VersionInfo.ProductVersion -ne '0.3' -or
+if ((Get-Item -LiteralPath $browser).VersionInfo.ProductVersion -ne '0.3.1' -or
     (Get-Item -LiteralPath $browser).VersionInfo.ProductName -ne 'WebX' -or
-    (Get-Content -LiteralPath "$AppDir\Licenses\Components.txt" -TotalCount 1) -ne 'WebX 0.3' -or
+    (Get-Content -LiteralPath "$AppDir\Licenses\Components.txt" -TotalCount 1) -ne 'WebX 0.3.1' -or
     (Get-FileHash -LiteralPath "$AppDir\Licenses\normal.txt.gz").Hash -ne (Get-FileHash -LiteralPath "$source\Rules\normal.txt.gz").Hash) {
-    throw 'Build WebX 0.3 before creating its installer.'
+    throw 'Build WebX 0.3.1 before creating its installer.'
 }
 if ($setup -eq $browser -or [IO.Path]::GetExtension($setup) -ne '.exe') { throw 'Use a separate setup executable.' }
 $compiler = "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe"

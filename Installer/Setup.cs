@@ -10,8 +10,8 @@ using System.Windows.Forms;
 using Microsoft.Win32;
 
 [assembly: AssemblyProduct("WebX Setup")]
-[assembly: AssemblyVersion("0.3.0.0")]
-[assembly: AssemblyInformationalVersion("0.3")]
+[assembly: AssemblyVersion("0.3.1.0")]
+[assembly: AssemblyInformationalVersion("0.3.1")]
 
 namespace WebXSetup
 {

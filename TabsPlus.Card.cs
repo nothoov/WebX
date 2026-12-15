@@ -1,7 +1,6 @@
 using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
-using System.Collections.Generic;
 using System.IO;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -11,100 +10,118 @@ namespace WebX
 {
     sealed partial class Browser
     {
+        readonly Timer previewTimer=new Timer {Interval=550};
         TabCard tabCard;
-        bool capturingCard;
-        int cardTicket;
+        Tab cardSource;
+
         void HideTabCard()
         {
-            cardTicket++;
-            if(tabCard!=null)
+            cardSource=null;
+            if(tabCard==null)return;
+            tabCard.Dispose();
+            tabCard=null;
+        }
+
+        void ClearTabPreview(Tab tab)
+        {
+            tab.PreviewJpeg=null;
+            if(tab==cardSource)HideTabCard();
+            if(tab==active)previewTimer.Stop();
+        }
+
+        // One shot after a foreground load or switch. Never wake a background
+        // page to capture it. Rapid switches simply restart the delay.
+        void QueueTabPreview(Tab tab)
+        {
+            if(tab!=active || tab.Private || tab.Busy || !tab.Ready || WindowEnding)return;
+            previewTimer.Stop();
+            previewTimer.Start();
+        }
+
+        bool CanSnapshot(Tab tab)
+        {
+            return tab!=null && tab==active && ready && !WindowEnding && !full && !takingPicture &&
+                !tab.Private && !tab.Deferred && !tab.Sleeping && !tab.Waiting && !tab.Busy &&
+                tab.Ready && tab.View!=null && tab.View.Visible && tab.ErrorText==null &&
+                (long)tab.View.Width*tab.View.Height<=18000000 &&
+                WindowState!=FormWindowState.Minimized && LibraryLink(tab.Url);
+        }
+
+        static byte[] MakeThumbnail(MemoryStream raw)
+        {
+            raw.Position=0;
+            using(var frame=Image.FromStream(raw))
+            using(var small=TabCard.ScaleFrame(frame,416,212))
+            using(var jpeg=new MemoryStream())
             {
-                tabCard.Dispose();
-                tabCard=null;
+                small.Save(jpeg,System.Drawing.Imaging.ImageFormat.Jpeg);
+                return jpeg.Length<=65536 ? jpeg.ToArray() : null;
             }
+        }
+
+        void DrawTabPreview(Tab tab)
+        {
+            if(tab!=cardSource || tab.PreviewJpeg==null)return;
+            using(var data=new MemoryStream(tab.PreviewJpeg,false))
+            using(var frame=Image.FromStream(data))tabCard.Preview(frame);
+        }
+
+        async void CaptureTabPreview(Tab tab)
+        {
+            if(!CanSnapshot(tab) || tab.PreviewPending)return;
+            previewTimer.Stop();
+            var view=tab.View;
+            var address=tab.Url;
+            var navigation=tab.Navigation;
+            tab.PreviewPending=true;
+            try
+            {
+                // A clipped DevTools screenshot can leave Chromium drawing the
+                // page at thumbnail size. Only resize a copy of a visible frame.
+                using(var raw=new MemoryStream())
+                {
+                    await tab.Core.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Jpeg,raw);
+                    if(!CanSnapshot(tab) || tab.View!=view || tab.Navigation!=navigation || tab.Url!=address)return;
+                    // Decode and downsample large frames off the window thread.
+                    var thumbnail=await Task.Run(()=>MakeThumbnail(raw));
+                    if(!CanSnapshot(tab) || tab.View!=view || tab.Navigation!=navigation || tab.Url!=address)return;
+                    tab.PreviewJpeg=thumbnail;
+                    DrawTabPreview(tab);
+                }
+            }
+            catch(Exception) { /* A lost surface leaves the title and site available. */ }
+            finally { tab.PreviewPending=false; }
         }
 
         async void ShowTabCard(Tab tab,Command c)
         {
             HideTabCard();
-            if(!Visible || WindowEnding || full || !ready || tab.Private || active.Private ||
-               activeContext!=null || !LibraryLink(tab.Url))return;
-            int version=cardTicket;
-            var owner=active;
-            var page=tab.Core;
-            var navigation=tab.Navigation;
+            if(!Visible || WindowEnding || full || !ready || tab==null || active==null ||
+               tab.Private || active.Private || activeContext!=null || !LibraryLink(tab.Url))return;
             int width=Math.Min(ClientSize.Width,(int)(278*GetDpiForWindow(Handle)/96));
             if(width<170)return;
             var card=new TabCard(tab.Title,Protection.Host(tab.Url),width,c.light);
             tabCard=card;
+            cardSource=tab;
             bool sleeping=tab.Sleeping || tab.Deferred;
-            card.Detail=sleeping?"Sleeping":page==null?"Loading":"";
+            card.Detail=sleeping?"Sleeping":tab.View==null || !tab.Ready?"Loading":"";
             int anchor=Math.Max(0,Math.Min(c.y,ClientSize.Height-width*3/4));
             card.Location=new Point(Math.Max(0,Math.Min(c.x,ClientSize.Width-width)),anchor);
             Controls.Add(card);
             card.MouseEnter+=(s,e)=>HideTabCard();
             card.BringToFront();
-            if(page==null || sleeping)return;
+            if(tab.View==null || !tab.Ready || sleeping)return;
             try
             {
+                if(!tab.Busy)DrawTabPreview(tab);
+                if(tab==active)CaptureTabPreview(tab);
                 var info=await env.GetProcessExtendedInfosAsync();
-                if(version!=cardTicket || WindowEnding)return;
+                if(tabCard!=card || WindowEnding)return;
                 long bytes=TabBytes(tab,info);
                 if(bytes>0)card.Detail=Math.Max(1,bytes>>20)+" MiB";
                 card.Invalidate();
             }
             catch(Exception) { /* Process information is optional. */ }
-            if(version!=cardTicket || WindowEnding || tab.Sleeping || tab.Busy || capturingCard)return;
-            // Only one hover is sampled at once. Nothing is cached on disk.
-            capturingCard=true;
-            try
-            {
-                // Hidden pages may have a zero-sized WinForms surface. Ask
-                // Chromium to render just a thumbnail at the last scroll point.
-                var metrics=json.Deserialize<ViewportInfo>(await page.CallDevToolsProtocolMethodAsync("Page.getLayoutMetrics","{}"));
-                if(version!=cardTicket || WindowEnding || tab.Sleeping || navigation!=tab.Navigation)return;
-                var viewport=metrics.cssVisualViewport;
-                int source=Math.Max(width,Math.Min(2048,viewport.clientWidth>0?(int)viewport.clientWidth:ClientSize.Width));
-                string request=json.Serialize(new { format="jpeg",quality=65,captureBeyondViewport=true,
-                    clip=new {x=viewport.pageX,y=viewport.pageY,width=source,height=source/2,scale=(double)width/source} });
-                var frameTask=CaptureCardFrame(page,request);
-                if(await Task.WhenAny(frameTask,Task.Delay(250))!=frameTask)
-                {
-                    // An invisible surface can wait for the compositor's next
-                    // frame. A single retry requests it without showing the tab.
-                    if(version!=cardTicket || WindowEnding || tab.Sleeping || navigation!=tab.Navigation)return;
-                    var retry=CaptureCardFrame(page,request);
-                    await Task.WhenAny(frameTask,retry,Task.Delay(1500));
-                    if(!frameTask.IsCompleted)frameTask=retry;
-                    if(!frameTask.IsCompleted)return;
-                }
-                var capture=await frameTask;
-                if(version!=cardTicket || WindowEnding || capture==null || capture.Length>2000000)return;
-                if(!ready || owner!=active || !tabs.Contains(tab) || page!=tab.Core || navigation!=tab.Navigation)
-                { HideTabCard(); return; }
-                var image=json.Deserialize<Dictionary<string,string>>(capture);
-                using(var stream=new MemoryStream(Convert.FromBase64String(image["data"])))
-                using(var frame=Image.FromStream(stream))card.Preview(frame);
-            }
-            catch(Exception) { /* A closed or unavailable page leaves a text preview. */ }
-            finally { capturingCard=false; }
-        }
-
-        static async Task<string> CaptureCardFrame(CoreWebView2 page,string request)
-        {
-            try{return await page.CallDevToolsProtocolMethodAsync("Page.captureScreenshot",request);}
-            catch(Exception){return null;}
-        }
-
-        sealed class ViewportInfo
-        {
-            public CardViewport cssVisualViewport { get;set; }
-        }
-        sealed class CardViewport
-        {
-            public double pageX { get;set; }
-            public double pageY { get;set; }
-            public double clientWidth { get;set; }
         }
 
         sealed class TabCard:Control
@@ -128,17 +145,24 @@ namespace WebX
                 muted=light?Color.FromArgb(72,83,113):Color.FromArgb(176,188,214);
                 line=light?Color.FromArgb(192,204,230):Color.FromArgb(67,79,103);
             }
-            public void Preview(Image source)
+            public static Bitmap ScaleFrame(Image source,int width,int limit)
             {
-                int width=Width-2, height=Math.Max(1,Math.Min(Px(142),source.Height*width/source.Width));
-                picture=new Bitmap(width,height);
-                using(var g=Graphics.FromImage(picture))
+                int height=Math.Max(1,Math.Min(limit,source.Height*width/source.Width));
+                var resized=new Bitmap(width,height);
+                using(var g=Graphics.FromImage(resized))
                 {
                     g.InterpolationMode=InterpolationMode.HighQualityBilinear;
                     g.DrawImage(source,new Rectangle(0,0,width,height),0,0,source.Width,
                         Math.Min(source.Height,height*source.Width/width),GraphicsUnit.Pixel);
                 }
-                Height=top+height+1;
+                return resized;
+            }
+            public void Preview(Image source)
+            {
+                var resized=ScaleFrame(source,Width-2,Px(142));
+                if(picture!=null)picture.Dispose();
+                picture=resized;
+                Height=top+picture.Height+1;
                 Invalidate();
             }
             protected override void Dispose(bool disposing)
