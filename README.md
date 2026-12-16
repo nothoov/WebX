@@ -4,21 +4,27 @@
 
 <h1 align="center">WebX</h1>
 
+> [!IMPORTANT]
+> **WebX has been discontinued.**
+>
+> I’m no longer developing or maintaining WebX. [Version 0.3.1](https://github.com/nothoov/WebX/releases/tag/v0.3.1) is the final release. No further WebX updates or security fixes are planned.
+>
+> Thank you to everyone who tried WebX and shared feedback.
+
 <p align="center">
   A Windows browser with split view, tab groups, WebX Guard, batch downloads and live audio controls.
 </p>
 
 <p align="center">
-  <a href="https://github.com/nothoov/WebX/releases"><strong>Published releases for Windows x64</strong></a> ·
-  <a href="https://discord.gg/89YeTh3zgB">Discord support</a> ·
-  <a href="https://github.com/nothoov/WebX/issues">Report an issue</a>
+  <a href="https://github.com/nothoov/WebX/releases"><strong>Past releases for Windows x64</strong></a> ·
+  <a href="https://discord.gg/89YeTh3zgB">Community Discord</a>
 </p>
 
 ![WebX new tab with a mountain lake wallpaper and shortcut tiles](Art/Preview.png)
 
-## Get started
+## Final release for Windows x64
 
-Choose a **WebX 0.3.1** download for Windows x64.
+The downloads and instructions below are for **WebX 0.3.1**.
 
 - [Run Setup](https://github.com/nothoov/WebX/releases/download/v0.3.1/WebX-v0.3.1-Setup-x64.exe) to install WebX for your Windows account. You can remove it from Windows Settings.
 - [Download the portable ZIP](https://github.com/nothoov/WebX/releases/download/v0.3.1/WebX-v0.3.1-Windows-x64.zip) to run WebX without installing it. Extract the entire ZIP and keep the `Licenses` folder with `WebX.exe`. Profile data still lives in your Windows account.
@@ -287,8 +293,8 @@ The sign-in tests use generated logins and a local page. Video tests close and r
 
 The shell recovery test runs a hidden WebX window with a fresh WebView2 profile and loopback pages. It deliberately stops the test window’s renderer and then its browser process to check that tab updates resume.
 
-## Help and credits
+## About and credits
 
-Get help in [Discord](https://discord.gg/89YeTh3zgB) or open [About WebX](Art/About.png) at `webx://settings/help`. For bugs, include your WebX version, Windows version and steps to reproduce in a [GitHub issue](https://github.com/nothoov/WebX/issues). Remove personal details from screenshots.
+You can find [About WebX](Art/About.png) at `webx://settings/help`.
 
 See the [artwork](Art/Design.md), [icon credits](Brands.md) and [component licenses](Notices). The [GPLv3 license](Notices/HaGeZi.txt) applies to the bundled filter list in `Rules/normal.txt.gz`. The custom WebX source has no project-wide license.
