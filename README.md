@@ -10,6 +10,7 @@
 > I’m no longer developing or maintaining WebX. [Version 0.3.1](https://github.com/nothoov/WebX/releases/tag/v0.3.1) is the final release. No further WebX updates or security fixes are planned.
 >
 > Thank you to everyone who tried WebX and shared feedback.
+> Use [Raven](https://github.com/nothoov/Raven)
 
 <p align="center">
   A Windows browser with split view, tab groups, WebX Guard, batch downloads and live audio controls.
